@@ -29,7 +29,7 @@ export const CommandPalette: React.FC = () => {
   const createSnapshot = useVaultStore((s) => s.createSnapshot)
   const activeTabPath = useVaultStore((s) => s.activeTabPath)
 
-  const { reopenWizard, startTour } = useOnboarding()
+  const { reopenWizard, startTour, setHelpOpen } = useOnboarding()
 
   const close = () => {
     setCmdOpen(false)
@@ -106,9 +106,9 @@ export const CommandPalette: React.FC = () => {
 
         {/* Onboarding & Help group (always visible) */}
         <Command.Group heading="Onboarding & Help">
-          <Command.Item onSelect={() => { reopenWizard(); close() }}>Open Welcome Wizard</Command.Item>
-          <Command.Item onSelect={() => { startTour('sidebar-manuscript'); close() }}>Replay Tutorial</Command.Item>
-          <Command.Item onSelect={() => { setCmdOpen(false); setTimeout(() => setCmdOpen(true), 50); }}>Shortcuts Guide</Command.Item>
+          <Command.Item onSelect={() => { startTour(); close() }}>Replay Interactive Tutorial</Command.Item>
+          <Command.Item onSelect={() => { reopenWizard(); close() }}>Open Welcome Setup Wizard</Command.Item>
+          <Command.Item onSelect={() => { setHelpOpen(true); close() }}>Keyboard Shortcuts &amp; Syntax Guide</Command.Item>
         </Command.Group>
       </Command.List>
     </Command.Dialog>

@@ -9,6 +9,7 @@ import {
   FileText,
   FolderOpen,
   GitBranch,
+  HelpCircle,
   Layers,
   LayoutGrid,
   Map as MapIcon,
@@ -23,6 +24,7 @@ import { pickVaultFolder } from '../lib/storage'
 import { THEME_PRESETS, type ThemePreset } from '../lib/theme'
 import { LORE_CATEGORIES, type ActiveView, type SceneStatus } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
+import { useOnboarding } from './onboarding/useOnboarding'
 
 const STATUS_COLOR: Record<SceneStatus, string> = {
   outline: '#6e6e78',
@@ -52,6 +54,7 @@ export const SidebarTree: React.FC = () => {
   const setTheme = useVaultStore((s) => s.setTheme)
   const toggleReducedGlass = useVaultStore((s) => s.toggleReducedGlass)
   const setQuickSwitcherOpen = useVaultStore((s) => s.setQuickSwitcherOpen)
+  const setHelpOpen = useOnboarding((s) => s.setHelpOpen)
 
   const [collapsedVols, setCollapsedVols] = useState<Record<string, boolean>>({})
   const [collapsedChs, setCollapsedChs] = useState<Record<string, boolean>>({})
@@ -80,6 +83,7 @@ export const SidebarTree: React.FC = () => {
 
   return (
     <aside
+      data-tour="sidebar-manuscript"
       style={{
         width: 268,
         flexShrink: 0,
@@ -132,13 +136,14 @@ export const SidebarTree: React.FC = () => {
       </div>
 
       {/* Studio Views Navigation */}
-      <div style={{ padding: '0.5rem', borderBottom: '1px solid var(--color-border)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
+      <div data-tour="nav-visual-views" style={{ padding: '0.5rem', borderBottom: '1px solid var(--color-border)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
         {navItems.map((item) => {
           const active = activeView === item.id
           return (
             <button
               key={item.id}
               type="button"
+              data-tour={item.id === 'bible' ? 'nav-world-bible' : item.id === 'export' ? 'nav-export' : undefined}
               onClick={() => setActiveView(item.id)}
               style={{
                 display: 'flex',
@@ -384,6 +389,15 @@ export const SidebarTree: React.FC = () => {
           title="Toggle reduced glass"
         >
           <GitBranch size={11} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setHelpOpen(true)}
+          className="btn-ghost"
+          style={{ padding: '0.28rem 0.45rem', fontSize: 10 }}
+          title="Help, Shortcuts & Replay Tour"
+        >
+          <HelpCircle size={11} />
         </button>
       </div>
     </aside>

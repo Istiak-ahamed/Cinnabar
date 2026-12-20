@@ -3,16 +3,29 @@ import { COACHMARK_TIPS } from './tourSteps'
 import { useOnboarding } from './useOnboarding'
 
 interface CoachmarkBannerProps {
-  tipId: string
+  tipId?: string
+  id?: string
+  title?: string
   message?: string
+  description?: string
+  autoShow?: boolean
+  onDismiss?: () => void
 }
 
-export const CoachmarkBanner: React.FC<CoachmarkBannerProps> = ({ tipId, message }) => {
+export const CoachmarkBanner: React.FC<CoachmarkBannerProps> = ({
+  tipId,
+  id,
+  title,
+  message,
+  description,
+  onDismiss,
+}) => {
+  const key = tipId || id || 'default'
   const dismissedTips = useOnboarding((s) => s.dismissedTips)
   const dismissTip = useOnboarding((s) => s.dismissTip)
 
-  if (dismissedTips.includes(tipId)) return null
-  const text = message || COACHMARK_TIPS[tipId]
+  if (dismissedTips.includes(key)) return null
+  const text = message || description || COACHMARK_TIPS[key]
   if (!text) return null
 
   return (
@@ -30,10 +43,16 @@ export const CoachmarkBanner: React.FC<CoachmarkBannerProps> = ({ tipId, message
         borderLeft: '3px solid var(--color-cinnabar)',
       }}
     >
-      <span>{text}</span>
+      <span>
+        {title ? <strong style={{ marginRight: 6 }}>{title}:</strong> : null}
+        {text}
+      </span>
       <button
         type="button"
-        onClick={() => dismissTip(tipId)}
+        onClick={() => {
+          dismissTip(key)
+          onDismiss?.()
+        }}
         className="btn-ghost"
         style={{ padding: '2px 8px', fontSize: 11, flexShrink: 0 }}
       >

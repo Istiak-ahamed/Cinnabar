@@ -2,6 +2,9 @@ import { Columns2, PanelLeft, PanelRight, Search, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { CodeEditorPane } from './components/CodeEditorPane'
 import { CommandPalette } from './components/CommandPalette'
+import { HelpShortcutsModal } from './components/onboarding/HelpShortcutsModal'
+import { SpotlightTour } from './components/onboarding/SpotlightTour'
+import { WelcomeWizard } from './components/onboarding/WelcomeWizard'
 import { RightDrawer } from './components/RightDrawer'
 import { SidebarTree } from './components/SidebarTree'
 import { useVaultStore } from './store/useVaultStore'
@@ -160,6 +163,7 @@ export function App() {
                   )}
                   <button
                     type="button"
+                    data-tour="command-palette-trigger"
                     onClick={() => setCommandPaletteOpen(true)}
                     className="btn-ghost"
                     style={{ padding: '2px 7px', fontSize: 10.5 }}
@@ -262,6 +266,9 @@ export function App() {
 
       {!focusMode && rightDrawerOpen && <RightDrawer />}
       <CommandPalette />
+      <WelcomeWizard />
+      <SpotlightTour />
+      <HelpShortcutsModal />
     </div>
   )
 }

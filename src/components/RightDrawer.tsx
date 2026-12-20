@@ -1,6 +1,7 @@
 import { Camera, Link2, RotateCcw, Sparkles } from 'lucide-react'
 import React, { useMemo, useState } from 'react'
 import { findLinkedMentions, findUnlinkedMentions, linkSingleMention } from '../lib/links'
+import { findEchoWords } from '../lib/v2/diagnostics'
 import { getCategoryMeta, type SceneStatus } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
 
@@ -44,6 +45,10 @@ export const RightDrawer: React.FC = () => {
     () => (activeScene ? snapshots.filter((sn) => sn.targetPath === activeScene.path) : []),
     [snapshots, activeScene],
   )
+  const echoWords = useMemo(
+    () => (activeScene ? findEchoWords(activeScene.body, 3) : []),
+    [activeScene],
+  )
 
   const handleLinkOne = async (scenePath: string, index: number, matchedText: string) => {
     if (!activeLore) return
@@ -52,6 +57,27 @@ export const RightDrawer: React.FC = () => {
     const nextBody = linkSingleMention(target.body, index, matchedText, activeLore.frontmatter.name)
     updateSceneBody(scenePath, nextBody)
     await flushSceneSave(scenePath)
+  }
+
+  const handleLinkAll = async () => {
+    if (!activeLore || unlinkedMentions.length === 0) return
+    const byScene = new Map<string, typeof unlinkedMentions>()
+    for (const u of unlinkedMentions) {
+      const arr = byScene.get(u.scenePath) || []
+      arr.push(u)
+      byScene.set(u.scenePath, arr)
+    }
+    for (const [sp, list] of byScene.entries()) {
+      const target = scenes.find((s) => s.path === sp)
+      if (!target) continue
+      let nextBody = target.body
+      // Replace from end to start so indices stay valid
+      for (const u of [...list].sort((a, b) => b.index - a.index)) {
+        nextBody = linkSingleMention(nextBody, u.index, u.matchedText, activeLore.frontmatter.name)
+      }
+      updateSceneBody(sp, nextBody)
+      await flushSceneSave(sp)
+    }
   }
 
   return (
@@ -212,6 +238,21 @@ export const RightDrawer: React.FC = () => {
                 </div>
               </div>
 
+              {echoWords.length > 0 && (
+                <div style={{ background: 'var(--color-background)', border: '1px solid var(--color-border)', borderRadius: 8, padding: '0.6rem 0.7rem' }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-amber)', marginBottom: 4 }}>
+                    Echo Words (3+ in paragraph)
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                    {echoWords.slice(0, 10).map((e, i) => (
+                      <span key={`${e.word}-${i}`} style={{ fontSize: 10.5, padding: '1px 6px', borderRadius: 4, background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}>
+                        {e.word} ×{e.count} (P{e.paragraphIndex})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Craft Fields */}
               {([
                 ['hook', 'Scene Hook / Cliffhanger'],
@@ -331,8 +372,15 @@ export const RightDrawer: React.FC = () => {
               </div>
 
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--color-amber)', marginBottom: 6 }}>
-                  <Sparkles size={11} /> Unlinked Mentions ({unlinkedMentions.length})
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--color-amber)' }}>
+                    <Sparkles size={11} /> Unlinked Mentions ({unlinkedMentions.length})
+                  </div>
+                  {unlinkedMentions.length > 0 && (
+                    <button type="button" className="btn-cinnabar" style={{ padding: '1px 7px', fontSize: 10 }} onClick={() => void handleLinkAll()}>
+                      Link All
+                    </button>
+                  )}
                 </div>
                 {unlinkedMentions.length === 0 ? (
                   <p style={{ fontSize: 12, color: 'var(--color-ink-muted)' }}>All plain-text mentions are linked!</p>

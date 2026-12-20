@@ -1,6 +1,9 @@
 import { BookOpen, Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react'
 import React, { useMemo, useState } from 'react'
+import { PowerCalculatorWidget } from '../components/v2/CraftWidgets'
 import { findLinkedMentions } from '../lib/links'
+import { computeLoreCompletion } from '../lib/v2/diagnostics'
+import { LORE_TEMPLATES } from '../lib/v2/templates'
 import {
   getCategoryMeta,
   LORE_CATEGORIES,
@@ -105,6 +108,25 @@ export const WorldBibleView: React.FC = () => {
             </button>
           </div>
           <input className="cinnabar-input" placeholder="Search lore…" value={search} onChange={(e) => setSearch(e.target.value)} style={{ fontSize: 12 }} />
+          <select
+            className="cinnabar-select"
+            style={{ fontSize: 11 }}
+            defaultValue=""
+            onChange={(e) => {
+              const tpl = LORE_TEMPLATES.find((t) => t.id === e.target.value)
+              e.target.value = ''
+              if (!tpl) return
+              const name = window.prompt(`New ${tpl.name} name:`)
+              if (!name?.trim()) return
+              void createLoreCard(tpl.category, name.trim(), tpl.body).then((card) => {
+                void updateLoreCard(card.path, { ...card.frontmatter, infobox: { ...tpl.infobox } }, tpl.body)
+                setActiveLore(card.path, false)
+              })
+            }}
+          >
+            <option value="">+ From Template…</option>
+            {LORE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
             <button
               type="button"
@@ -163,9 +185,12 @@ export const WorldBibleView: React.FC = () => {
                 }}
               >
                 <div style={{ fontSize: 13, fontWeight: 600 }}>{card.frontmatter.name}</div>
-                <div style={{ fontSize: 10.5, color: 'var(--color-ink-muted)' }}>
-                  <span style={{ color: meta.color }}>{meta.singular}</span>
-                  {card.frontmatter.role ? ` · ${card.frontmatter.role}` : ''}
+                <div style={{ fontSize: 10.5, color: 'var(--color-ink-muted)', display: 'flex', justifyContent: 'space-between' }}>
+                  <span>
+                    <span style={{ color: meta.color }}>{meta.singular}</span>
+                    {card.frontmatter.role ? ` · ${card.frontmatter.role}` : ''}
+                  </span>
+                  <span style={{ opacity: 0.7 }}>{computeLoreCompletion(card)}%</span>
                 </div>
               </div>
             )
@@ -453,6 +478,8 @@ export const WorldBibleView: React.FC = () => {
                     </section>
                   ))}
                 </div>
+
+                {active.category === 'systems' && <PowerCalculatorWidget />}
 
                 {/* Author Secrets */}
                 <section style={{ borderLeft: '3px solid var(--color-cinnabar)', background: 'rgba(220,76,46,0.06)', padding: '0.9rem', borderRadius: '0 8px 8px 0' }}>

@@ -1,5 +1,7 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
+import { ForeshadowingPanel } from '../components/v2/CraftWidgets'
 import { computeAnalytics } from '../lib/analytics'
+import { computeCoAppearanceMatrix, computeReadability, detectTimelineConflicts } from '../lib/v2/diagnostics'
 import { useVaultStore } from '../store/useVaultStore'
 
 export const AnalyticsView: React.FC = () => {
@@ -11,7 +13,15 @@ export const AnalyticsView: React.FC = () => {
   const openFileInTab = useVaultStore((s) => s.openFileInTab)
 
   const data = useMemo(() => computeAnalytics(scenes, loreCards, strands), [scenes, loreCards, strands])
+  const readability = useMemo(() => computeReadability(scenes), [scenes])
+  const conflicts = useMemo(() => detectTimelineConflicts(scenes, loreCards), [scenes, loreCards])
+  const coChars = useMemo(() => loreCards.filter((c) => c.category === 'characters'), [loreCards])
+  const coMatrix = useMemo(() => computeCoAppearanceMatrix(scenes, coChars), [scenes, coChars])
+  const [deadlineDate, setDeadlineDate] = useState('')
   const target = project?.targetWordCount || 80000
+  const remainingWords = Math.max(0, target - data.totalWords)
+  const daysUntil = deadlineDate ? Math.max(1, Math.ceil((new Date(deadlineDate).getTime() - Date.now()) / 86400000)) : null
+  const dailyPace = daysUntil ? Math.ceil(remainingWords / daysUntil) : null
   const pct = Math.min(100, Math.round((data.totalWords / target) * 100))
 
   // Last 14 days velocity
@@ -184,6 +194,89 @@ export const AnalyticsView: React.FC = () => {
             </div>
           )}
         </section>
+
+        {/* Readability & Filter-Word Radar (v2) */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+          <section style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1rem' }}>
+            <h3 style={{ margin: '0 0 0.65rem', fontSize: 13.5 }}>Readability &amp; Style Metrics</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12 }}>
+              <div style={{ padding: '0.5rem', background: 'var(--color-background)', borderRadius: 6 }}>
+                <div style={{ color: 'var(--color-ink-muted)', fontSize: 10 }}>Flesch Reading Ease</div>
+                <strong style={{ fontSize: 18 }}>{readability.fleschReadingEase}</strong>
+              </div>
+              <div style={{ padding: '0.5rem', background: 'var(--color-background)', borderRadius: 6 }}>
+                <div style={{ color: 'var(--color-ink-muted)', fontSize: 10 }}>Grade Level</div>
+                <strong style={{ fontSize: 18 }}>{readability.fleschKincaidGrade}</strong>
+              </div>
+              <div style={{ padding: '0.5rem', background: 'var(--color-background)', borderRadius: 6 }}>
+                <div style={{ color: 'var(--color-ink-muted)', fontSize: 10 }}>Adverbs (-ly)</div>
+                <strong style={{ fontSize: 18 }}>{readability.adverbCount}</strong>
+              </div>
+              <div style={{ padding: '0.5rem', background: 'var(--color-background)', borderRadius: 6 }}>
+                <div style={{ color: 'var(--color-ink-muted)', fontSize: 10 }}>Passive Voice Hits</div>
+                <strong style={{ fontSize: 18 }}>{readability.passiveVoiceCount}</strong>
+              </div>
+            </div>
+          </section>
+
+          <section style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1rem' }}>
+            <h3 style={{ margin: '0 0 0.65rem', fontSize: 13.5 }}>Filter-Word Radar &amp; Deadline Planner</h3>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 10 }}>
+              {readability.filterWordTotals.map((fw) => (
+                <button key={fw.word} type="button" className="btn-ghost" style={{ fontSize: 11, padding: '2px 6px' }} onClick={() => fw.topScenePath && openFileInTab('scene', fw.topScenePath, fw.word)}>
+                  {fw.word} ×{fw.count}
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+              <span style={{ color: 'var(--color-ink-muted)' }}>Launch date:</span>
+              <input type="date" className="cinnabar-input" value={deadlineDate} onChange={(e) => setDeadlineDate(e.target.value)} style={{ fontSize: 11 }} />
+              {dailyPace !== null && (
+                <span style={{ color: 'var(--color-cinnabar)', fontWeight: 600 }}>{dailyPace.toLocaleString()} w/day</span>
+              )}
+            </div>
+          </section>
+        </div>
+
+        {/* Foreshadowing Tracker + Timeline Conflicts */}
+        <ForeshadowingPanel />
+        {conflicts.length > 0 && (
+          <section style={{ background: 'rgba(184,50,39,0.12)', border: '1px solid var(--color-crimson)', borderRadius: 10, padding: '0.9rem', fontSize: 12 }}>
+            <strong>Timeline Conflict Warning ({conflicts.length})</strong>
+            {conflicts.map((c, i) => (
+              <div key={i} style={{ marginTop: 4 }}>
+                {c.characterName} appears in {c.locations.length} different locations on tick {c.tick}.
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* Character Co-Appearance Density Matrix */}
+        {coChars.length >= 2 && (
+          <section style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1rem', overflowX: 'auto' }}>
+            <h3 style={{ margin: '0 0 0.65rem', fontSize: 13.5 }}>Character Relationship Density Matrix</h3>
+            <table style={{ borderCollapse: 'collapse', fontSize: 11 }}>
+              <thead>
+                <tr>
+                  <th style={{ padding: '0.35rem', textAlign: 'left', color: 'var(--color-ink-muted)' }} />
+                  {coChars.map((c) => <th key={c.path} style={{ padding: '0.35rem', color: 'var(--color-ink-muted)' }}>{c.frontmatter.name.split(' ')[0]}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {coChars.map((c, r) => (
+                  <tr key={c.path} style={{ borderTop: '1px solid var(--color-border)' }}>
+                    <td style={{ padding: '0.35rem', fontWeight: 600 }}>{c.frontmatter.name}</td>
+                    {coMatrix[r].map((v, col) => (
+                      <td key={col} style={{ padding: '0.35rem', textAlign: 'center', color: r === col ? 'var(--color-border)' : v > 0 ? 'var(--color-cinnabar)' : 'var(--color-ink-muted)' }}>
+                        {r === col ? '—' : v}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
       </div>
     </div>
   )

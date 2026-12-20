@@ -1,4 +1,4 @@
-import { BookOpen, FileCode2, FileText, GitCommitHorizontal, Globe, Printer } from 'lucide-react'
+import { BookOpen, FileCode2, FileText, GitCommitHorizontal, Globe, Printer, Archive, Sparkles } from 'lucide-react'
 import React, { useEffect, useState } from 'react'
 import {
   compileDocx,
@@ -8,6 +8,7 @@ import {
   compilePrintHtml,
   type CompileOptions,
 } from '../lib/exportCompiler'
+import { compileKdpHtml, compileRoyalRoadHtml, createVaultBackupZip, KDP_TRIMS, type KdpTrim } from '../lib/v2/exports'
 import { saveExportBlob, vaultIO, type GitStatusInfo } from '../lib/storage'
 import { useVaultStore } from '../store/useVaultStore'
 
@@ -27,6 +28,7 @@ export const ExportView: React.FC = () => {
   const [statusMsg, setStatusMsg] = useState('')
   const [gitInfo, setGitInfo] = useState<GitStatusInfo | null>(null)
   const [commitMsg, setCommitMsg] = useState('Draft backup checkpoint')
+  const [kdpTrim, setKdpTrim] = useState<KdpTrim>('5.5x8.5')
 
   useEffect(() => {
     void vaultIO.gitStatus().then(setGitInfo).catch(() => {})
@@ -36,7 +38,7 @@ export const ExportView: React.FC = () => {
 
   const slug = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'manuscript'
 
-  const runExport = async (kind: 'md' | 'docx' | 'epub' | 'html' | 'wiki') => {
+  const runExport = async (kind: 'md' | 'docx' | 'epub' | 'html' | 'wiki' | 'kdp' | 'royalroad' | 'backup') => {
     setStatusMsg(`Compiling ${kind.toUpperCase()}…`)
     try {
       if (kind === 'md') {
@@ -55,6 +57,23 @@ export const ExportView: React.FC = () => {
       } else if (kind === 'html') {
         const html = compilePrintHtml(project, order, scenes, opts)
         await saveExportBlob(`${slug}-print.html`, html, 'text/html;charset=utf-8')
+      } else if (kind === 'kdp') {
+        const html = compileKdpHtml(project, order, scenes, kdpTrim, opts.sceneDivider)
+        await saveExportBlob(`${slug}-kdp-${kdpTrim}.html`, html, 'text/html;charset=utf-8')
+      } else if (kind === 'royalroad') {
+        const targetScene = scenes[0]
+        if (!targetScene) throw new Error('No scenes to export')
+        const html = compileRoyalRoadHtml(targetScene, '', '', opts.sceneDivider)
+        await saveExportBlob(`${slug}-royalroad.html`, html, 'text/html;charset=utf-8')
+      } else if (kind === 'backup') {
+        const files = [
+          { path: 'project.json', content: JSON.stringify(project, null, 2) },
+          { path: 'manuscript/_order.json', content: JSON.stringify(order, null, 2) },
+          ...scenes.map((s) => ({ path: s.path, content: s.raw })),
+          ...loreCards.map((c) => ({ path: c.path, content: c.raw })),
+        ]
+        const zip = await createVaultBackupZip(files)
+        await saveExportBlob(`${slug}.cinnabar-backup.zip`, zip, 'application/zip')
       } else {
         const wiki = compileLoreWikiHtml(project, loreCards, opts.stripSecrets)
         await saveExportBlob(`${slug}-lore-wiki.html`, wiki, 'text/html;charset=utf-8')
@@ -93,6 +112,12 @@ export const ExportView: React.FC = () => {
             Divider:
             <input className="cinnabar-input" style={{ width: 80, fontSize: 12 }} value={opts.sceneDivider} onChange={(e) => setOpts({ ...opts, sceneDivider: e.target.value })} />
           </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+            KDP Trim:
+            <select className="cinnabar-select" style={{ fontSize: 11.5 }} value={kdpTrim} onChange={(e) => setKdpTrim(e.target.value as KdpTrim)}>
+              {(Object.keys(KDP_TRIMS) as KdpTrim[]).map((k) => <option key={k} value={k}>{KDP_TRIMS[k].label}</option>)}
+            </select>
+          </div>
         </section>
 
         {/* Export Format Cards */}
@@ -103,6 +128,9 @@ export const ExportView: React.FC = () => {
             { id: 'epub', title: 'eBook (.epub 3.0)', desc: 'Packaged eBook with TOC', icon: <BookOpen size={18} color="var(--color-cinnabar)" /> },
             { id: 'html', title: 'Print HTML / PDF', desc: 'Print-ready book layout', icon: <Printer size={18} color="var(--color-cinnabar)" /> },
             { id: 'wiki', title: 'Lore Wiki (.html)', desc: 'Offline searchable world bible', icon: <Globe size={18} color="var(--color-cinnabar)" /> },
+            { id: 'kdp', title: `KDP Print (${kdpTrim})`, desc: 'Mirror margins & drop caps', icon: <BookOpen size={18} color="var(--color-gold)" /> },
+            { id: 'royalroad', title: 'Royal Road HTML', desc: 'Web serial spoilers & dividers', icon: <Sparkles size={18} color="var(--color-amber)" /> },
+            { id: 'backup', title: 'Vault Backup (.zip)', desc: 'Timestamped full archive', icon: <Archive size={18} color="var(--color-jade)" /> },
           ] as const).map((card) => (
             <button
               key={card.id}

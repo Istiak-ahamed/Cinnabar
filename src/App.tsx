@@ -1,10 +1,12 @@
 import { Columns2, PanelLeft, PanelRight, Search, X } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { CodeEditorPane } from './components/CodeEditorPane'
 import { CommandPalette } from './components/CommandPalette'
 import { HelpShortcutsModal } from './components/onboarding/HelpShortcutsModal'
 import { SpotlightTour } from './components/onboarding/SpotlightTour'
 import { WelcomeWizard } from './components/onboarding/WelcomeWizard'
+import { ScratchpadDrawer } from './components/v2/ScratchpadDrawer'
+import { VaultSearchModal } from './components/v2/VaultSearchModal'
 import { RightDrawer } from './components/RightDrawer'
 import { SidebarTree } from './components/SidebarTree'
 import { useVaultStore } from './store/useVaultStore'
@@ -41,6 +43,9 @@ export function App() {
   const setCommandPaletteOpen = useVaultStore((s) => s.setCommandPaletteOpen)
   const setQuickSwitcherOpen = useVaultStore((s) => s.setQuickSwitcherOpen)
 
+  const [scratchpadOpen, setScratchpadOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+
   useEffect(() => {
     void initApp()
   }, [initApp])
@@ -55,6 +60,12 @@ export function App() {
       } else if (mod && e.key.toLowerCase() === 'o') {
         e.preventDefault()
         setQuickSwitcherOpen(true)
+      } else if (mod && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        setSearchOpen(true)
+      } else if (e.altKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault()
+        setScratchpadOpen((v) => !v)
       } else if (e.key === 'F11') {
         e.preventDefault()
         toggleFocusMode()
@@ -269,6 +280,8 @@ export function App() {
       <WelcomeWizard />
       <SpotlightTour />
       <HelpShortcutsModal />
+      <ScratchpadDrawer open={scratchpadOpen} onClose={() => setScratchpadOpen(false)} />
+      <VaultSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
   )
 }

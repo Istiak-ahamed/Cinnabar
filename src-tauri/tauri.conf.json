@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Cinnabar Studio",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "identifier": "com.cinnabar.studio",
   "build": {
     "frontendDist": "../dist",
@@ -17,6 +17,8 @@
         "height": 920,
         "minWidth": 1024,
         "minHeight": 640,
+        "maximized": true,
+        "decorations": false,
         "resizable": true,
         "fullscreen": false
       }

@@ -7,6 +7,9 @@ import { SpotlightTour } from './components/onboarding/SpotlightTour'
 import { WelcomeWizard } from './components/onboarding/WelcomeWizard'
 import { ScratchpadDrawer } from './components/v2/ScratchpadDrawer'
 import { VaultSearchModal } from './components/v2/VaultSearchModal'
+import { HomeDashboard } from './components/v3/HomeDashboard'
+import { TopMenuBar } from './components/v3/TopMenuBar'
+import { loadCustomWorkspaces, saveCustomWorkspaces, type WorkspacePreset } from './lib/v3/workspaces'
 import { RightDrawer } from './components/RightDrawer'
 import { SidebarTree } from './components/SidebarTree'
 import { useVaultStore } from './store/useVaultStore'
@@ -42,9 +45,42 @@ export function App() {
   const toggleFocusMode = useVaultStore((s) => s.toggleFocusMode)
   const setCommandPaletteOpen = useVaultStore((s) => s.setCommandPaletteOpen)
   const setQuickSwitcherOpen = useVaultStore((s) => s.setQuickSwitcherOpen)
+  const setActiveView = useVaultStore((s) => s.setActiveView)
+  const setRightDrawerTab = useVaultStore((s) => s.setRightDrawerTab)
 
   const [scratchpadOpen, setScratchpadOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [homeOpen, setHomeOpen] = useState(false)
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState('drafting')
+  const [customWorkspaces, setCustomWorkspaces] = useState<WorkspacePreset[]>(() => loadCustomWorkspaces())
+
+  const applyWorkspace = (ws: WorkspacePreset) => {
+    setActiveWorkspaceId(ws.id)
+    setHomeOpen(false)
+    setActiveView(ws.defaultView)
+    setRightDrawerTab(ws.drawerTab)
+    if (useVaultStore.getState().leftSidebarOpen !== ws.leftOpen) toggleLeftSidebar()
+    if (useVaultStore.getState().rightDrawerOpen !== ws.rightOpen) toggleRightDrawer()
+  }
+
+  const handleSaveWorkspace = () => {
+    const name = window.prompt('Save current workspace as:')
+    if (!name?.trim()) return
+    const st = useVaultStore.getState()
+    const ws: WorkspacePreset = {
+      id: `custom-${Date.now()}`,
+      name: name.trim(),
+      leftOpen: st.leftSidebarOpen,
+      rightOpen: st.rightDrawerOpen,
+      defaultView: st.activeView,
+      drawerTab: st.rightDrawerTab,
+      custom: true,
+    }
+    const next = [...customWorkspaces, ws]
+    setCustomWorkspaces(next)
+    saveCustomWorkspaces(next)
+    setActiveWorkspaceId(ws.id)
+  }
 
   useEffect(() => {
     void initApp()
@@ -217,7 +253,23 @@ export function App() {
   }
 
   return (
-    <div style={{ display: 'flex', width: '100vw', height: '100vh', overflow: 'hidden', background: 'var(--color-background)', color: 'var(--color-ink)' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', width: '100vw', height: '100vh', overflow: 'hidden', background: 'var(--color-background)', color: 'var(--color-ink)' }}>
+      {!focusMode && (
+        <TopMenuBar
+          activeWorkspaceId={activeWorkspaceId}
+          customWorkspaces={customWorkspaces}
+          onApplyWorkspace={applyWorkspace}
+          onSaveWorkspace={handleSaveWorkspace}
+          onOpenHome={() => setHomeOpen(true)}
+          onOpenSearch={() => setSearchOpen(true)}
+          onToggleScratchpad={() => setScratchpadOpen((v) => !v)}
+        />
+      )}
+
+      {homeOpen ? (
+        <HomeDashboard onEnterStudio={() => setHomeOpen(false)} />
+      ) : (
+        <div style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
       {!focusMode && leftSidebarOpen && <SidebarTree />}
 
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
@@ -276,6 +328,8 @@ export function App() {
       </main>
 
       {!focusMode && rightDrawerOpen && <RightDrawer />}
+        </div>
+      )}
       <CommandPalette />
       <WelcomeWizard />
       <SpotlightTour />

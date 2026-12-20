@@ -1,4 +1,4 @@
-import { Background, Controls, ReactFlow, type Edge, type Node } from '@xyflow/react'
+import { Background, Controls, MiniMap, ReactFlow, type Connection, type Edge, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { Plus, Trash2 } from 'lucide-react'
 import React, { useMemo, useState } from 'react'
@@ -21,37 +21,38 @@ export const RelationshipsView: React.FC = () => {
   const relationships = useVaultStore((s) => s.relationships)
   const saveRelationships = useVaultStore((s) => s.saveRelationships)
 
-  const [source, setSource] = useState(loreCards[0]?.path || '')
-  const [target, setTarget] = useState(loreCards[1]?.path || '')
   const [kind, setKind] = useState<RelationKind>('rival')
   const [label, setLabel] = useState('')
   const [arcFilter, setArcFilter] = useState('all')
+  const [extraNodes, setExtraNodes] = useState<string[]>([])
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
 
   const visibleEdges = useMemo(
-    () =>
-      relationships.edges.filter((e) => (arcFilter === 'all' ? true : (e.arc || 'all') === arcFilter)),
+    () => relationships.edges.filter((e) => (arcFilter === 'all' ? true : (e.arc || 'all') === arcFilter)),
     [relationships.edges, arcFilter],
   )
 
-  const involvedPaths = useMemo(() => {
-    const s = new Set<string>()
+  const nodePaths = useMemo(() => {
+    const s = new Set<string>(extraNodes)
     for (const e of visibleEdges) {
       s.add(e.source)
       s.add(e.target)
     }
+    if (s.size === 0) {
+      loreCards.slice(0, 6).forEach((c) => s.add(c.path))
+    }
     return [...s]
-  }, [visibleEdges])
+  }, [visibleEdges, extraNodes, loreCards])
 
   const nodes: Node[] = useMemo(() => {
-    const list = involvedPaths.length > 0 ? involvedPaths : loreCards.slice(0, 6).map((c) => c.path)
     const radius = 210
-    return list.map((path, i) => {
+    return nodePaths.map((path, i) => {
       const card = loreCards.find((c) => c.path === path)
-      const angle = (i / Math.max(1, list.length)) * Math.PI * 2 - Math.PI / 2
+      const angle = (i / Math.max(1, nodePaths.length)) * Math.PI * 2 - Math.PI / 2
       const color = card ? getCategoryMeta(card.category).color : '#9a9aa2'
       return {
         id: path,
-        position: { x: 380 + Math.cos(angle) * radius, y: 260 + Math.sin(angle) * radius },
+        position: { x: 380 + Math.cos(angle) * radius, y: 250 + Math.sin(angle) * radius },
         data: { label: card?.frontmatter.name || path },
         style: {
           background: 'var(--color-surface)',
@@ -64,7 +65,7 @@ export const RelationshipsView: React.FC = () => {
         },
       }
     })
-  }, [involvedPaths, loreCards])
+  }, [nodePaths, loreCards])
 
   const edges: Edge[] = useMemo(
     () =>
@@ -72,22 +73,24 @@ export const RelationshipsView: React.FC = () => {
         id: e.id,
         source: e.source,
         target: e.target,
-        label: `${e.label || e.kind}`,
-        style: { stroke: REL_COLOR[e.kind] || '#dc4c2e', strokeWidth: 2 },
+        label: e.label || e.kind,
+        selected: e.id === selectedEdgeId,
+        style: { stroke: REL_COLOR[e.kind] || '#dc4c2e', strokeWidth: e.id === selectedEdgeId ? 3 : 2 },
         labelStyle: { fill: '#e8e8ea', fontSize: 10 },
         labelBgStyle: { fill: '#161619' },
       })),
-    [visibleEdges],
+    [visibleEdges, selectedEdgeId],
   )
 
-  const handleAdd = async () => {
-    if (!source || !target || source === target) return
+  // DaVinci-style drag-a-wire from node socket to node socket
+  const onConnect = async (conn: Connection) => {
+    if (!conn.source || !conn.target || conn.source === conn.target) return
     await saveRelationships([
       ...relationships.edges,
       {
         id: `rel-${Date.now()}`,
-        source,
-        target,
+        source: conn.source,
+        target: conn.target,
         kind,
         label: label.trim() || kind,
         arc: arcFilter === 'all' ? 'vol-01' : arcFilter,
@@ -98,41 +101,79 @@ export const RelationshipsView: React.FC = () => {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ padding: '0.7rem 1.25rem', borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <strong style={{ fontSize: 13 }}>Character &amp; Faction Relationship Web</strong>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div style={{ padding: '0.65rem 1.25rem', borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+        <div>
+          <strong style={{ fontSize: 13 }}>Node-Based Relationship Web</strong>
+          <span style={{ fontSize: 11, color: 'var(--color-ink-muted)', marginLeft: 10 }}>Drag a wire between nodes to connect · Click palette item to add node</span>
+        </div>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <select className="cinnabar-select" value={arcFilter} onChange={(e) => setArcFilter(e.target.value)} style={{ fontSize: 11.5 }}>
             <option value="all">All Arcs</option>
             <option value="vol-01">Volume I</option>
             <option value="vol-02">Volume II</option>
           </select>
-          <select className="cinnabar-select" value={source} onChange={(e) => setSource(e.target.value)} style={{ fontSize: 11.5 }}>
-            {loreCards.map((c) => <option key={c.path} value={c.path}>{c.frontmatter.name}</option>)}
-          </select>
-          <span style={{ fontSize: 11, color: 'var(--color-ink-muted)' }}>→</span>
-          <select className="cinnabar-select" value={target} onChange={(e) => setTarget(e.target.value)} style={{ fontSize: 11.5 }}>
-            {loreCards.map((c) => <option key={c.path} value={c.path}>{c.frontmatter.name}</option>)}
-          </select>
           <select className="cinnabar-select" value={kind} onChange={(e) => setKind(e.target.value as RelationKind)} style={{ fontSize: 11.5 }}>
-            {Object.keys(REL_COLOR).map((k) => <option key={k} value={k}>{k}</option>)}
+            {Object.keys(REL_COLOR).map((k) => <option key={k} value={k}>Wire: {k}</option>)}
           </select>
-          <input className="cinnabar-input" placeholder="Label" value={label} onChange={(e) => setLabel(e.target.value)} style={{ width: 110, fontSize: 11.5 }} />
-          <button type="button" className="btn-cinnabar" onClick={() => void handleAdd()}>
-            <Plus size={12} /> Link
-          </button>
+          <input className="cinnabar-input" placeholder="Wire label" value={label} onChange={(e) => setLabel(e.target.value)} style={{ width: 110, fontSize: 11.5 }} />
         </div>
       </div>
 
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+        {/* Side Node Palette */}
+        <aside style={{ width: 210, borderRight: '1px solid var(--color-border)', background: 'var(--color-surface)', padding: '0.65rem', overflowY: 'auto' }}>
+          <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--color-ink-muted)', marginBottom: 6 }}>
+            Entity Palette
+          </div>
+          {loreCards.map((c) => {
+            const onBoard = nodePaths.includes(c.path)
+            return (
+              <button
+                key={c.path}
+                type="button"
+                disabled={onBoard}
+                onClick={() => setExtraNodes((prev) => [...prev, c.path])}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '0.35rem 0.5rem',
+                  marginBottom: 4,
+                  borderRadius: 6,
+                  border: '1px solid var(--color-border)',
+                  background: onBoard ? 'transparent' : 'var(--color-background)',
+                  color: onBoard ? 'var(--color-ink-muted)' : 'var(--color-ink)',
+                  fontSize: 11.5,
+                  cursor: onBoard ? 'default' : 'pointer',
+                  opacity: onBoard ? 0.5 : 1,
+                }}
+              >
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.frontmatter.name}</span>
+                {!onBoard && <Plus size={11} />}
+              </button>
+            )
+          })}
+        </aside>
+
         <div style={{ flex: 1 }}>
-          <ReactFlow nodes={nodes} edges={edges} fitView>
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            onConnect={(c) => void onConnect(c)}
+            onEdgeClick={(_, edge) => setSelectedEdgeId(edge.id)}
+            fitView
+          >
             <Background color="#2a2a2f" gap={28} />
+            <MiniMap />
             <Controls />
           </ReactFlow>
         </div>
-        <div style={{ width: 250, borderLeft: '1px solid var(--color-border)', background: 'var(--color-surface)', padding: '0.75rem', overflowY: 'auto' }}>
-          <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-ink-muted)', marginBottom: 8 }}>
-            Active Edges ({visibleEdges.length})
+
+        {/* Active Edges Inspector */}
+        <aside style={{ width: 230, borderLeft: '1px solid var(--color-border)', background: 'var(--color-surface)', padding: '0.75rem', overflowY: 'auto' }}>
+          <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--color-ink-muted)', marginBottom: 8 }}>
+            Connections ({visibleEdges.length})
           </div>
           {visibleEdges.map((e) => {
             const sName = loreCards.find((c) => c.path === e.source)?.frontmatter.name || e.source
@@ -149,7 +190,7 @@ export const RelationshipsView: React.FC = () => {
               </div>
             )
           })}
-        </div>
+        </aside>
       </div>
     </div>
   )

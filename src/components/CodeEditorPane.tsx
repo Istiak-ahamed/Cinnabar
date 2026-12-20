@@ -6,6 +6,7 @@ import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, type Vi
 import { BookOpen, Clock, Eye, EyeOff, Maximize2, Pause, Play, RotateCcw, Sparkles, Columns2, X } from 'lucide-react'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { countWords, rankLoreCards, readingTimeMinutes, resolveLoreCard } from '../lib/links'
+import { estimateAudiobookMinutes, formatDuration } from '../lib/v3/workspaces'
 import { useVaultStore } from '../store/useVaultStore'
 import type { SceneDoc } from '../lib/types'
 
@@ -470,6 +471,7 @@ export const CodeEditorPane: React.FC<CodeEditorPaneProps> = ({ scene, isSplit, 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
           <span>{words.toLocaleString()} words</span>
           <span>~{mins} min read</span>
+          <span title="Estimated audiobook duration at 150 WPM">Audio: {formatDuration(estimateAudiobookMinutes(words, 150))}</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <div style={{ width: 64, height: 5, borderRadius: 3, background: 'var(--color-border)', overflow: 'hidden' }}>
               <div style={{ width: `${pct}%`, height: '100%', background: pct >= 100 ? 'var(--color-jade)' : 'var(--color-cinnabar)' }} />

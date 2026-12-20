@@ -49,6 +49,50 @@
   --color-ink-muted: #cccccc;
 }
 
+.theme-bamboo-night {
+  --color-background: #0e1411;
+  --color-surface: #151f1a;
+  --color-surface-hover: #1d2b24;
+  --color-border: #2a3d33;
+  --color-cinnabar: #dc4c2e;
+  --color-cinnabar-dark: #b83a1f;
+  --color-ink: #e4ebe7;
+  --color-ink-muted: #8fa499;
+}
+
+.theme-warm-slate {
+  --color-background: #191817;
+  --color-surface: #22201f;
+  --color-surface-hover: #2c2927;
+  --color-border: #3a3633;
+  --color-cinnabar: #e05a3a;
+  --color-cinnabar-dark: #bd4528;
+  --color-ink: #ece8e4;
+  --color-ink-muted: #a69f98;
+}
+
+.theme-rice-paper {
+  --color-background: #f6f3ec;
+  --color-surface: #fcfaf5;
+  --color-surface-hover: #ece7dc;
+  --color-border: #d5cec0;
+  --color-cinnabar: #c83e22;
+  --color-cinnabar-dark: #a02e16;
+  --color-ink: #23201c;
+  --color-ink-muted: #6e675e;
+}
+
+.theme-crimson-archive {
+  --color-background: #120b0b;
+  --color-surface: #1c1111;
+  --color-surface-hover: #261717;
+  --color-border: #3a2323;
+  --color-cinnabar: #e24f30;
+  --color-cinnabar-dark: #b8381d;
+  --color-ink: #efe7e5;
+  --color-ink-muted: #ab9793;
+}
+
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --color-surface: var(--color-background);

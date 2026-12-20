@@ -16,6 +16,8 @@ export const MapsView: React.FC = () => {
   const [rulerMode, setRulerMode] = useState(false)
   const [rulerPts, setRulerPts] = useState<Array<{ x: number; y: number }>>([])
   const [dropMode, setDropMode] = useState(false)
+  const [gridMode, setGridMode] = useState<'none' | 'square' | 'hex'>('none')
+  const [gridOpacity, setGridOpacity] = useState(0.28)
 
   if (!activeMap) {
     return (
@@ -31,7 +33,7 @@ export const MapsView: React.FC = () => {
     const y = Math.round(((e.clientY - rect.top) / rect.height) * 1000) / 10
 
     if (rulerMode) {
-      setRulerPts((prev) => (prev.length >= 2 ? [{ x, y }] : [...prev, { x, y }]))
+      setRulerPts((prev) => [...prev, { x, y }])
       return
     }
     if (dropMode) {
@@ -68,9 +70,11 @@ export const MapsView: React.FC = () => {
   }
 
   const distKm =
-    rulerPts.length === 2
+    rulerPts.length >= 2
       ? Math.round(
-          Math.hypot(rulerPts[1].x - rulerPts[0].x, rulerPts[1].y - rulerPts[0].y) *
+          rulerPts
+            .slice(1)
+            .reduce((sum, pt, idx) => sum + Math.hypot(pt.x - rulerPts[idx].x, pt.y - rulerPts[idx].y), 0) *
             activeMap.scaleKmPerPercent *
             10,
         ) / 10
@@ -109,8 +113,16 @@ export const MapsView: React.FC = () => {
             className={rulerMode ? 'btn-cinnabar' : 'btn-ghost'}
             onClick={() => { setRulerMode((v) => !v); setDropMode(false); setRulerPts([]) }}
           >
-            <Ruler size={12} /> Ruler
+            <Ruler size={12} /> {rulerMode ? `Route (${rulerPts.length} pts)` : 'Route Ruler'}
           </button>
+          <select className="cinnabar-select" style={{ fontSize: 11 }} value={gridMode} onChange={(e) => setGridMode(e.target.value as 'none' | 'square' | 'hex')}>
+            <option value="none">No Grid</option>
+            <option value="square">Square Grid</option>
+            <option value="hex">Hex Tactical</option>
+          </select>
+          {gridMode !== 'none' && (
+            <input type="range" min={0.1} max={0.8} step={0.05} value={gridOpacity} onChange={(e) => setGridOpacity(Number(e.target.value))} style={{ width: 64, accentColor: 'var(--color-cinnabar)' }} />
+          )}
           <label className="btn-ghost" style={{ cursor: 'pointer' }}>
             <Upload size={12} /> Import Map
             <input type="file" accept="image/*" style={{ display: 'none' }} onChange={handleUploadImage} />
@@ -135,17 +147,33 @@ export const MapsView: React.FC = () => {
           >
             <img src={activeMap.imagePath} alt={activeMap.name} style={{ width: '100%', display: 'block', userSelect: 'none' }} />
 
-            {/* Ruler Line */}
-            {rulerPts.length === 2 && (
-              <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
-                <line
-                  x1={`${rulerPts[0].x}%`}
-                  y1={`${rulerPts[0].y}%`}
-                  x2={`${rulerPts[1].x}%`}
-                  y2={`${rulerPts[1].y}%`}
+            {/* Grid Overlay */}
+            {gridMode !== 'none' && (
+              <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', opacity: gridOpacity }}>
+                <defs>
+                  {gridMode === 'square' ? (
+                    <pattern id="cinnabar-sq-grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#c49a3a" strokeWidth="0.8" />
+                    </pattern>
+                  ) : (
+                    <pattern id="cinnabar-hex-grid" width="46" height="40" patternUnits="userSpaceOnUse">
+                      <path d="M 23 0 L 46 10 L 46 30 L 23 40 L 0 30 L 0 10 Z" fill="none" stroke="#c49a3a" strokeWidth="0.8" />
+                    </pattern>
+                  )}
+                </defs>
+                <rect width="100%" height="100%" fill={gridMode === 'square' ? 'url(#cinnabar-sq-grid)' : 'url(#cinnabar-hex-grid)'} />
+              </svg>
+            )}
+
+            {/* Multi-leg Ruler Polyline */}
+            {rulerPts.length >= 2 && (
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
+                <polyline
+                  points={rulerPts.map((p) => `${p.x},${p.y}`).join(' ')}
+                  fill="none"
                   stroke="#c49a3a"
-                  strokeWidth="2.5"
-                  strokeDasharray="6 4"
+                  strokeWidth="0.5"
+                  strokeDasharray="1.4 0.9"
                 />
               </svg>
             )}

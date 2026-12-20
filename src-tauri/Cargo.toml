@@ -1,14 +1,12 @@
 [package]
-name = "app"
+name = "cinnabar"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
-license = ""
-repository = ""
+description = "Cinnabar Studio — Local-first, offline-first novel writing desktop app"
+authors = ["Cinnabar Studio"]
+license = "MIT"
+repository = "https://github.com/Istiak-ahamed/Cinnabar"
 edition = "2024"
 rust-version = "1.92"
-
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
 name = "app_lib"
@@ -23,3 +21,6 @@ serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 tauri = { version = "2.13.1" }
 tauri-plugin-log = "2"
+tauri-plugin-dialog = "2"
+walkdir = "2"
+notify = "6"

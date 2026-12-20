@@ -1,194 +1,172 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use serde::{Deserialize, Serialize};
-use std::fs;
-use std::path::{Path, PathBuf};
-use tauri::command;
-use tauri::api::path::home;
+mod fs_ops;
+mod git_ops;
+mod indexer;
+mod security;
+mod watcher;
 
-/// Absolute path forbid list — protect system directories from accidental/attacker access
-const FORBIDDEN_PATH_PREFIXES: &[&str] = &[
-    // System directories
-    "C:\\\\Windows",
-    "C:\\\\Program Files",
-    "C:\\\\Program Files (x86)",
-    "C:\\\\ProgramData",
-    "/usr",
-    "/etc",
-    "/var",
-    "/bin",
-    "/sbin",
-    // Tauri own data
-    &home().map_or(String::new(), |p| p.to_string_lossy().to_string()),
-];
+use fs_ops::ProjectFile;
+use git_ops::GitStatusInfo;
+use indexer::VaultIndex;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::{AppHandle, State};
+use watcher::VaultWatcher;
 
-/// Check if a path is allowed (not in forbidden list, no traversal, within project scope)
-fn is_path_allowed(path: &str) -> bool {
-    let normalized = Path::new(path).canonicalize().ok().map_or(path.to_string(), |p| p.to_string_lossy().to_string());
-    FORBIDDEN_PATH_PREFIXES.iter().any(|prefix| normalized.starts_with(prefix))
+pub struct ActiveVault(pub Mutex<Option<PathBuf>>);
+
+fn require_vault(state: &State<'_, ActiveVault>) -> Result<PathBuf, String> {
+    let guard = state.0.lock().map_err(|_| "Vault state lock poisoned")?;
+    guard
+        .clone()
+        .ok_or_else(|| "No active vault open. Call set_active_vault first.".to_string())
 }
 
-/// Sanitize a path by rejecting traversal and ensuring it stays within expected scope
-fn sanitize_path(path: &str) -> Option<String> {
-    let path = path.trim();
-    // Reject absolute paths outside allowed scope
-    if path.starts_with('/') || path.starts_with('\\\\') || path.starts_with('c:') || path.starts_with('C:') {
-        return None;
+#[tauri::command]
+fn set_active_vault(
+    app: AppHandle,
+    path: String,
+    vault_state: State<'_, ActiveVault>,
+    watcher_state: State<'_, VaultWatcher>,
+) -> Result<String, String> {
+    let validated = security::validate_vault_root(&path)?;
+    {
+        let mut guard = vault_state.0.lock().map_err(|_| "Vault state lock poisoned")?;
+        *guard = Some(validated.clone());
     }
-    // Reject parent traversal
-    if path.contains('..') {
-        return None;
-    }
-    // Reject if any component starts with forbidden prefix
-    for component in Path::new(path).components().filter_map(|c| c.as_os_str().to_str()) {
-        if FORBIDDEN_PATH_PREFIXES.iter().any(|p| component.starts_with(*p)) {
-            return None;
-        }
-    }
-    Some(path.to_string())
+    let _ = watcher::start_watching(app, &watcher_state, &validated);
+    Ok(validated.to_string_lossy().replace('\\', "/"))
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct ProjectFile {
-    pub path: String,
-    pub name: String,
-    pub is_dir: bool,
+#[tauri::command]
+fn list_project_files(
+    sub_dir: Option<String>,
+    vault_state: State<'_, ActiveVault>,
+) -> Result<Vec<ProjectFile>, String> {
+    let root = require_vault(&vault_state)?;
+    fs_ops::list_vault_files(&root, sub_dir.as_deref())
 }
 
-#[command]
-fn list_project_files(dir: String) -> Result<Vec<ProjectFile>, String> {
-    // Validate path before any filesystem operation
-    let sanitized = sanitize_dir_path(&dir).ok_or_else(|| "Invalid or forbidden path".to_string())?;
-    if is_path_allowed(&sanitized).then_some(()).ok_or("Path is in forbidden directory")?;
-
-    let entries = fs::read_dir(&sanitized)
-        .map_err(|e| format!("failed to read directory: {e}"))?;
-    let mut files: Vec<ProjectFile> = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("")
-            .to_string();
-        let is_dir = path.is_dir();
-        files.push(ProjectFile {
-            path: path.to_string_lossy().to_string(),
-            name,
-            is_dir,
-        });
-    }
-    files.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
-    Ok(files)
+#[tauri::command]
+fn read_file(path: String, vault_state: State<'_, ActiveVault>) -> Result<String, String> {
+    let root = require_vault(&vault_state)?;
+    fs_ops::read_vault_file(&root, &path)
 }
 
-#[command]
-fn read_file(path: String, relative_to: String) -> Result<String, String> {
-    // Validate both paths before filesystem operation
-    let sanitized = sanitize_path(&path).ok_or_else(|| "Invalid path format".to_string())?;
-    let relSanitized = sanitize_path(&relative_to).ok_or_else(|| "Invalid relative path format".to_string())?;
-
-    if is_path_allowed(&relSanitized).then_some(()).ok_or("Path is in forbidden directory"?;
-
-    let full_path = Path::new(&relSanitized) / &sanitized;
-    fs::read_to_string(&full_path).map_err(|e| format!("failed to read file: {e}"))
+#[tauri::command]
+fn write_file(
+    path: String,
+    content: String,
+    vault_state: State<'_, ActiveVault>,
+) -> Result<(), String> {
+    let root = require_vault(&vault_state)?;
+    fs_ops::write_vault_file_atomic(&root, &path, &content)
 }
 
-#[command]
-fn write_file(path: String, content: String, relative_to: String) -> Result<(), String> {
-    // Validate both paths before filesystem operation
-    let sanitized = sanitize_path(&path).ok_or_else(|| "Invalid path format".to_string())?;
-    let relSanitized = sanitize_path(&relative_to).ok_or_else(|| "Invalid relative path format".to_string())?;
-
-    if is_path_allowed(&relSanitized).then_some(()).ok_or("Path is in forbidden directory"?;
-
-    // Create parent directories if needed
-    if let Some(parent) = Path::new(&relSanitized).parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("failed to create dirs: {e}"))?;
-    }
-
-    // Atomic write: write to temp file then rename to prevent corruption on crash/power loss
-    let tmp_path = format!("{}.tmp", &Path::new(&relSanitized) / &sanitized);
-    fs::write(&tmp_path, &content).map_err(|e| format!("failed to write temp file: {e}"))?;
-    // Wait a moment then rename (on Windows, rename across same filesystem is atomic)
-    let target_path = &Path::new(&relSanitized) / &sanitized;
-    // Remove original if exists, then rename temp to target
-    let _ = fs::remove_file(target_path);
-    fs::rename(&tmp_path, target_path).map_err(|e| format!("failed to rename temp file: {e}"))?;
-
-    Ok(())
+#[tauri::command]
+fn read_binary_file(path: String, vault_state: State<'_, ActiveVault>) -> Result<Vec<u8>, String> {
+    let root = require_vault(&vault_state)?;
+    fs_ops::read_vault_bytes(&root, &path)
 }
 
-#[command]
-fn path_exists(path: String, relative_to: String) -> Result<bool, String> {
-    // Validate paths before checking existence
-    let sanitized = sanitize_path(&path).ok_or_else(|| "Invalid path format".to_string())?;
-    let relSanitized = sanitize_path(&relative_to).ok_or_else(|| "Invalid relative path format".to_string())?;
-
-    if is_path_allowed(&relSanitized).then_some(()).ok_or("Path is in forbidden directory"?;
-
-    let full_path = Path::new(&relSanitized) / &sanitized;
-    Ok(full_path.exists())
+#[tauri::command]
+fn write_binary_file(
+    path: String,
+    bytes: Vec<u8>,
+    vault_state: State<'_, ActiveVault>,
+) -> Result<(), String> {
+    let root = require_vault(&vault_state)?;
+    fs_ops::write_vault_bytes_atomic(&root, &path, &bytes)
 }
 
-#[command]
-fn create_dir(path: String, relative_to: String) -> Result<(), String> {
-    // Validate paths before creating directory
-    let sanitized = sanitize_path(&path).ok_or_else(|| "Invalid path format".to_string())?;
-    let relSanitized = sanitize_path(&relative_to).ok_or_else(|| "Invalid relative path format".to_string())?;
-
-    if is_path_allowed(&relSanitized).then_some(()).ok_or("Path is in forbidden directory"?;
-
-    fs::create_dir_all(Path::new(&relSanitized) / &sanitized).map_err(|e| format!("failed to create directory: {e}"))
+#[tauri::command]
+fn path_exists(path: String, vault_state: State<'_, ActiveVault>) -> Result<bool, String> {
+    let root = require_vault(&vault_state)?;
+    fs_ops::vault_path_exists(&root, &path)
 }
 
-#[command]
-fn open_project_dialog() -> Result<String, String> {
-    use tauri_plugin_dialog::FileDialogBuilder;
-
-    let result = FileDialogBuilder::new()
-        .set_title("Select Novel Folder")
-        .set_directory(Some("E:"))
-        .set_properties(tauri_plugin_dialog::FileDialogProperties::default().directory_mode(true))
-        .pick_folder();
-
-    match result {
-        Ok(Some(path)) => Ok(path),
-        Ok(None) => Err("No folder selected"),
-        Err(e) => Err(format!("Dialog error: {}", e)),
-    }
+#[tauri::command]
+fn create_dir(path: String, vault_state: State<'_, ActiveVault>) -> Result<(), String> {
+    let root = require_vault(&vault_state)?;
+    fs_ops::create_vault_dir(&root, &path)
 }
 
-/// Sanitize a directory path — remove traversal, ensure safety
-fn sanitize_dir_path(path: &str) -> Option<String> {
-    let sanitized = sanitize_path(path)?;
-    // Ensure it doesn't end with traversal and has a valid structure
-    if sanitized.ends_with('..') || sanitized.ends_with('\\') || sanitized.ends_with('/') {
-        return None;
-    }
-    Some(sanitized)
+#[tauri::command]
+fn delete_path(path: String, vault_state: State<'_, ActiveVault>) -> Result<(), String> {
+    let root = require_vault(&vault_state)?;
+    fs_ops::delete_vault_path(&root, &path)
+}
+
+#[tauri::command]
+fn rename_path(
+    from: String,
+    to: String,
+    vault_state: State<'_, ActiveVault>,
+) -> Result<(), String> {
+    let root = require_vault(&vault_state)?;
+    fs_ops::rename_vault_path(&root, &from, &to)
+}
+
+#[tauri::command]
+fn index_vault(vault_state: State<'_, ActiveVault>) -> Result<VaultIndex, String> {
+    let root = require_vault(&vault_state)?;
+    Ok(indexer::build_vault_index(&root))
+}
+
+#[tauri::command]
+fn git_status(vault_state: State<'_, ActiveVault>) -> Result<GitStatusInfo, String> {
+    let root = require_vault(&vault_state)?;
+    Ok(git_ops::get_git_status(&root))
+}
+
+#[tauri::command]
+fn git_init(vault_state: State<'_, ActiveVault>) -> Result<String, String> {
+    let root = require_vault(&vault_state)?;
+    git_ops::init_git_repo(&root)
+}
+
+#[tauri::command]
+fn git_commit_backup(
+    message: String,
+    vault_state: State<'_, ActiveVault>,
+) -> Result<String, String> {
+    let root = require_vault(&vault_state)?;
+    git_ops::commit_backup(&root, &message)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  tauri::Builder::default()
-    .invoke_handler(tauri::generate_handler![
-        list_project_files,
-        read_file,
-        write_file,
-        path_exists,
-        create_dir,
-    ])
-    .setup(|app| {
-      if cfg!(debug_assertions) {
-        app.handle().plugin(
-          tauri_plugin_log::Builder::default()
-            .level(log::LevelFilter::Info)
-            .build(),
-        )?;
-      }
-      Ok(())
-    })
-    .run(tauri::generate_context!())
-    .expect("error while building tauri application");
+    tauri::Builder::default()
+        .manage(ActiveVault(Mutex::new(None)))
+        .manage(VaultWatcher(Mutex::new(None)))
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            set_active_vault,
+            list_project_files,
+            read_file,
+            write_file,
+            read_binary_file,
+            write_binary_file,
+            path_exists,
+            create_dir,
+            delete_path,
+            rename_path,
+            index_vault,
+            git_status,
+            git_init,
+            git_commit_backup,
+        ])
+        .setup(|app| {
+            if cfg!(debug_assertions) {
+                app.handle().plugin(
+                    tauri_plugin_log::Builder::default()
+                        .level(log::LevelFilter::Info)
+                        .build(),
+                )?;
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running Cinnabar Studio");
 }

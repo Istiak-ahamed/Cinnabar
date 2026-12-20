@@ -1,266 +1,248 @@
 import { invoke } from '@tauri-apps/api/core'
-import type {
-  BibleCard,
-  BibleCardFrontmatter,
-  Chapter,
-  ChapterFrontmatter,
-  PlotBoard,
-  ProjectMeta,
-} from './types'
-import { parseFrontmatter } from './frontmatter'
+import { open, save } from '@tauri-apps/plugin-dialog'
 
-const STORAGE_KEY_PREFIX = 'cinnabar:'
+export interface VaultFileEntry {
+  path: string
+  name: string
+  is_dir: boolean
+  size: number
+  modified_ms: number
+}
 
-// ---------------------------------------------------------------------------
-// Path validation helpers — prevent path traversal, absolute paths, and
-// injection attacks. All frontend paths must pass these before reaching Tauri.
-// ---------------------------------------------------------------------------
+export interface GitStatusInfo {
+  git_available: boolean
+  is_repo: boolean
+  branch: string
+  changed_files: number
+  summary: string
+}
 
-const validatePath = (path: string): path is string => {
-  if (!typeof path === 'string' || !path) return false
-  if (path.startsWith('/') || path.startsWith('\\')) return false
-  if (path.includes('..')) return false
-  if (path.length > 255) return false
+const BROWSER_PREFIX = 'cinnabar_vault_v1::'
+const RECENTS_KEY = 'cinnabar_recent_vaults_v1'
+
+export function isTauriRuntime(): boolean {
+  if (typeof window === 'undefined') return false
+  return '__TAURI_INTERNALS__' in window || '__TAURI__' in window
+}
+
+export function getRecentVaults(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENTS_KEY)
+    return raw ? (JSON.parse(raw) as string[]) : []
+  } catch {
+    return []
+  }
+}
+
+export function pushRecentVault(path: string): void {
+  const clean = path.trim()
+  if (!clean) return
+  const next = [clean, ...getRecentVaults().filter((p) => p !== clean)].slice(0, 8)
+  try {
+    localStorage.setItem(RECENTS_KEY, JSON.stringify(next))
+  } catch {
+    // ignore quota errors
+  }
+}
+
+class BrowserVaultBackend {
+  private prefix(vaultId: string) {
+    return `${BROWSER_PREFIX}${vaultId}::`
+  }
+
+  async setActiveVault(_path: string): Promise<string> {
+    return _path
+  }
+
+  async listFiles(vaultId: string): Promise<VaultFileEntry[]> {
+    const pfx = this.prefix(vaultId)
+    const out: VaultFileEntry[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (!k || !k.startsWith(pfx)) continue
+      const rel = k.slice(pfx.length)
+      const val = localStorage.getItem(k) || ''
+      out.push({
+        path: rel,
+        name: rel.split('/').pop() || rel,
+        is_dir: false,
+        size: val.length,
+        modified_ms: Date.now(),
+      })
+    }
+    return out.sort((a, b) => a.path.localeCompare(b.path))
+  }
+
+  async readFile(vaultId: string, relPath: string): Promise<string> {
+    const v = localStorage.getItem(this.prefix(vaultId) + relPath)
+    if (v === null) throw new Error(`File not found: ${relPath}`)
+    return v
+  }
+
+  async writeFile(vaultId: string, relPath: string, content: string): Promise<void> {
+    localStorage.setItem(this.prefix(vaultId) + relPath, content)
+  }
+
+  async exists(vaultId: string, relPath: string): Promise<boolean> {
+    return localStorage.getItem(this.prefix(vaultId) + relPath) !== null
+  }
+
+  async createDir(_vaultId: string, _relPath: string): Promise<void> {
+    // virtual in browser storage
+  }
+
+  async deletePath(vaultId: string, relPath: string): Promise<void> {
+    const pfx = this.prefix(vaultId)
+    localStorage.removeItem(pfx + relPath)
+    // Also clean virtual folder children
+    const dirPrefix = pfx + relPath.replace(/\/$/, '') + '/'
+    const toRemove: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && k.startsWith(dirPrefix)) toRemove.push(k)
+    }
+    for (const k of toRemove) localStorage.removeItem(k)
+  }
+
+  async renamePath(vaultId: string, from: string, to: string): Promise<void> {
+    const content = await this.readFile(vaultId, from)
+    await this.writeFile(vaultId, to, content)
+    await this.deletePath(vaultId, from)
+  }
+
+  async writeBinaryFile(_vaultId: string, _relPath: string, _bytes: Uint8Array): Promise<void> {
+    // Not persisted raw in localStorage fallback; downloads directly on export
+  }
+
+  async gitStatus(): Promise<GitStatusInfo> {
+    return {
+      git_available: false,
+      is_repo: false,
+      branch: '',
+      changed_files: 0,
+      summary: 'Available in desktop Tauri app',
+    }
+  }
+
+  async gitInit(): Promise<string> {
+    throw new Error('Git helper is only available in the desktop app.')
+  }
+
+  async gitCommitBackup(_msg: string): Promise<string> {
+    throw new Error('Git helper is only available in the desktop app.')
+  }
+}
+
+class TauriVaultBackend {
+  async setActiveVault(path: string): Promise<string> {
+    return invoke<string>('set_active_vault', { path })
+  }
+
+  async listFiles(_vaultId: string, subDir?: string): Promise<VaultFileEntry[]> {
+    return invoke<VaultFileEntry[]>('list_project_files', { subDir: subDir ?? null })
+  }
+
+  async readFile(_vaultId: string, relPath: string): Promise<string> {
+    return invoke<string>('read_file', { path: relPath })
+  }
+
+  async writeFile(_vaultId: string, relPath: string, content: string): Promise<void> {
+    return invoke<void>('write_file', { path: relPath, content })
+  }
+
+  async exists(_vaultId: string, relPath: string): Promise<boolean> {
+    return invoke<boolean>('path_exists', { path: relPath })
+  }
+
+  async createDir(_vaultId: string, relPath: string): Promise<void> {
+    return invoke<void>('create_dir', { path: relPath })
+  }
+
+  async deletePath(_vaultId: string, relPath: string): Promise<void> {
+    return invoke<void>('delete_path', { path: relPath })
+  }
+
+  async renamePath(_vaultId: string, from: string, to: string): Promise<void> {
+    return invoke<void>('rename_path', { from, to })
+  }
+
+  async writeBinaryFile(_vaultId: string, relPath: string, bytes: Uint8Array): Promise<void> {
+    return invoke<void>('write_binary_file', { path: relPath, bytes: Array.from(bytes) })
+  }
+
+  async gitStatus(): Promise<GitStatusInfo> {
+    return invoke<GitStatusInfo>('git_status')
+  }
+
+  async gitInit(): Promise<string> {
+    return invoke<string>('git_init')
+  }
+
+  async gitCommitBackup(message: string): Promise<string> {
+    return invoke<string>('git_commit_backup', { message })
+  }
+}
+
+const tauriBackend = new TauriVaultBackend()
+const browserBackend = new BrowserVaultBackend()
+
+function activeBackend() {
+  return isTauriRuntime() ? tauriBackend : browserBackend
+}
+
+export const vaultIO = {
+  isTauri: isTauriRuntime,
+  setActiveVault: (path: string) => activeBackend().setActiveVault(path),
+  listFiles: (vaultId: string) => activeBackend().listFiles(vaultId),
+  readFile: (vaultId: string, relPath: string) => activeBackend().readFile(vaultId, relPath),
+  writeFile: (vaultId: string, relPath: string, content: string) =>
+    activeBackend().writeFile(vaultId, relPath, content),
+  exists: (vaultId: string, relPath: string) => activeBackend().exists(vaultId, relPath),
+  createDir: (vaultId: string, relPath: string) => activeBackend().createDir(vaultId, relPath),
+  deletePath: (vaultId: string, relPath: string) => activeBackend().deletePath(vaultId, relPath),
+  renamePath: (vaultId: string, from: string, to: string) =>
+    activeBackend().renamePath(vaultId, from, to),
+  writeBinaryFile: (vaultId: string, relPath: string, bytes: Uint8Array) =>
+    activeBackend().writeBinaryFile(vaultId, relPath, bytes),
+  gitStatus: () => activeBackend().gitStatus(),
+  gitInit: () => activeBackend().gitInit(),
+  gitCommitBackup: (msg: string) => activeBackend().gitCommitBackup(msg),
+}
+
+export async function pickVaultFolder(): Promise<string | null> {
+  if (!isTauriRuntime()) return null
+  const selected = await open({
+    directory: true,
+    multiple: false,
+    title: 'Open Cinnabar Novel Folder',
+  })
+  return typeof selected === 'string' ? selected : null
+}
+
+export async function saveExportBlob(
+  filename: string,
+  content: Blob | string,
+  mimeType: string,
+): Promise<boolean> {
+  const blob = typeof content === 'string' ? new Blob([content], { type: mimeType }) : content
+
+  if (isTauriRuntime()) {
+    const ext = filename.split('.').pop() || 'txt'
+    const target = await save({
+      defaultPath: filename,
+      filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
+    })
+    if (!target) return false
+  }
+
+  // Trigger clean browser/webview download
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
   return true
 }
-
-// ---------------------------------------------------------------------------
-// Tauri-backed storage (desktop / mobile)
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Browser / localStorage mock fallback (works in plain `npm run dev` browser)
-// ---------------------------------------------------------------------------
-
-class BrowserStorage {
-  private mem = new Map<string, string>()
-
-  private key(rootPath: string, relPath: string) {
-    return `${STORAGE_KEY_PREFIX}${rootPath}::${relPath}`
-  }
-
-  async listProject(rootPath: string): Promise<string[]> {
-    const prefix = `${STORAGE_KEY_PREFIX}${rootPath}::`
-    const out: string[] = []
-    for (const k of this.mem.keys()) {
-      if (k.startsWith(prefix)) {
-        out.push(k.slice(prefix.length))
-      }
-    }
-    return out
-  }
-
-  async readProjectJson(rootPath: string): Promise<ProjectMeta | null> {
-    const raw = this.mem.get(this.key(rootPath, 'project.json'))
-    return raw ? (JSON.parse(raw) as ProjectMeta) : null
-  }
-
-  async writeProjectJson(rootPath: string, data: ProjectMeta): Promise<void> {
-    this.mem.set(this.key(rootPath, 'project.json'), JSON.stringify(data))
-  }
-
-  async readChapter(rootPath: string, relPath: string): Promise<Chapter | null> {
-    const raw = this.mem.get(this.key(rootPath, relPath))
-    if (!raw) return null
-    const { frontmatter, body } = parseFrontmatter(raw)
-    return {
-      path: relPath,
-      frontmatter: frontmatter as unknown as ChapterFrontmatter,
-      body,
-      raw,
-    }
-  }
-
-  async writeChapter(rootPath: string, relPath: string, content: string): Promise<void> {
-    this.mem.set(this.key(rootPath, relPath), content)
-  }
-
-  async readBibleCard(
-    rootPath: string,
-    category: string,
-    filename: string,
-  ): Promise<BibleCard | null> {
-    const relPath = `${category}/${filename}`
-    const raw = this.mem.get(this.key(rootPath, relPath))
-    if (!raw) return null
-    const { frontmatter, body } = parseFrontmatter(raw)
-    return {
-      path: relPath,
-      frontmatter: frontmatter as unknown as BibleCardFrontmatter,
-      body,
-      raw,
-    }
-  }
-
-  async writeBibleCard(
-    rootPath: string,
-    category: string,
-    filename: string,
-    content: string,
-  ): Promise<void> {
-    this.mem.set(this.key(rootPath, `${category}/${filename}`), content)
-  }
-
-  async readBoard(rootPath: string): Promise<PlotBoard | null> {
-    const raw = this.mem.get(this.key(rootPath, 'plot/board.json'))
-    return raw ? (JSON.parse(raw) as PlotBoard) : null
-  }
-
-  async writeBoard(rootPath: string, data: PlotBoard): Promise<void> {
-    this.mem.set(this.key(rootPath, 'plot/board.json'), JSON.stringify(data))
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Tauri-backed storage (desktop / mobile)
-// ---------------------------------------------------------------------------
-
-class TauriStorage {
-  private async listDir(rootPath: string, relDir: string): Promise<string[]> {
-    // Validate rootPath before passing to Tauri IPC
-    if (!validatePath(rootPath)) throw new Error('Invalid path: ' + rootPath)
-    const target = relDir ? `${rootPath}/${relDir}` : rootPath
-    const files = (await invoke('list_project_files', { dir: target })) as Array<{
-      path: string
-      name: string
-      is_dir: boolean
-    }>
-    return files.map((f) => f.path)
-  }
-
-  async listProject(rootPath: string): Promise<string[]> {
-    return this.listDir(rootPath, '')
-  }
-
-  async readProjectJson(rootPath: string): Promise<ProjectMeta | null> {
-    // Validate path before Tauri IPC call
-    if (!validatePath(rootPath)) throw new Error('Invalid rootPath: ' + rootPath)
-    const exists = (await invoke('path_exists', {
-      path: `${rootPath}/project.json`,
-    })) as boolean
-    if (!exists) return null
-    const raw = (await invoke('read_file', {
-      path: `${rootPath}/project.json`,
-    })) as string
-    return JSON.parse(raw)
-  }
-
-  async writeProjectJson(rootPath: string, data: ProjectMeta): Promise<void> {
-    // Validate path before Tauri IPC call
-    if (!validatePath(rootPath)) throw new Error('Invalid rootPath: ' + rootPath)
-    await invoke('write_file', {
-      path: `${rootPath}/project.json`,
-      content: JSON.stringify(data, null, 2),
-    })
-  }
-
-  async readChapter(rootPath: string, relPath: string): Promise<Chapter | null> {
-    // Validate paths before Tauri IPC call
-    if (!validatePath(rootPath) || !validatePath(relPath)) throw new Error('Invalid path: rootPath=' + rootPath + ' relPath=' + relPath)
-    const full = `${rootPath}/manuscript/${relPath}`
-    const exists = (await invoke('path_exists', { path: full })) as boolean
-    if (!exists) return null
-    const raw = (await invoke('read_file', { path: full })) as string
-    const { frontmatter, body } = parseFrontmatter(raw)
-    return {
-      path: relPath,
-      frontmatter: frontmatter as unknown as ChapterFrontmatter,
-      body,
-      raw,
-    }
-  }
-
-  async writeChapter(rootPath: string, relPath: string, content: string): Promise<void> {
-    // Validate paths before Tauri IPC call
-    if (!validatePath(rootPath) || !validatePath(relPath)) throw new Error('Invalid path: rootPath=' + rootPath + ' relPath=' + relPath)
-    await invoke('write_file', {
-      path: `${rootPath}/manuscript/${relPath}`,
-      content,
-    })
-  }
-
-  async readBibleCard(
-    rootPath: string,
-    category: string,
-    filename: string,
-  ): Promise<BibleCard | null> {
-    const full = `${rootPath}/bible/${category}/${filename}`
-    const exists = (await invoke('path_exists', { path: full })) as boolean
-    if (!exists) return null
-    const raw = (await invoke('read_file', { path: full })) as string
-    const { frontmatter, body } = parseFrontmatter(raw)
-    return {
-      path: `${category}/${filename}`,
-      frontmatter: frontmatter as unknown as BibleCardFrontmatter,
-      body,
-      raw,
-    }
-  }
-
-  async writeBibleCard(
-    rootPath: string,
-    category: string,
-    filename: string,
-    content: string,
-  ): Promise<void> {
-    await invoke('write_file', {
-      path: `${rootPath}/bible/${category}/${filename}`,
-      content,
-    })
-  }
-
-  async readBoard(rootPath: string): Promise<PlotBoard | null> {
-    const full = `${rootPath}/plot/board.json`
-    const exists = (await invoke('path_exists', { path: full })) as boolean
-    if (!exists) return null
-    const raw = (await invoke('read_file', { path: full })) as string
-    return JSON.parse(raw)
-  }
-
-  async writeBoard(rootPath: string, data: PlotBoard): Promise<void> {
-    await invoke('write_file', {
-      path: `${rootPath}/plot/board.json`,
-      content: JSON.stringify(data, null, 2),
-    })
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Factory: detect Tauri availability, fall back to browser storage
-// ---------------------------------------------------------------------------
-
-function isTauriAvailable(): boolean {
-  return typeof window !== 'undefined' && Boolean((window as any).__TAURI__)
-}
-
-export class Storage {
-  private backend: TauriStorage | BrowserStorage
-
-  constructor() {
-    this.backend = isTauriAvailable() ? new TauriStorage() : new BrowserStorage()
-  }
-
-  listProject = (rootPath: string) => this.backend.listProject(rootPath)
-  readProjectJson = (rootPath: string) => this.backend.readProjectJson(rootPath)
-  writeProjectJson = (rootPath: string, data: ProjectMeta) =>
-    this.backend.writeProjectJson(rootPath, data)
-  readChapter = (rootPath: string, relPath: string) =>
-    this.backend.readChapter(rootPath, relPath)
-  writeChapter = (rootPath: string, relPath: string, content: string) =>
-    this.backend.writeChapter(rootPath, relPath, content)
-  readBibleCard = (rootPath: string, category: string, filename: string) =>
-    this.backend.readBibleCard(rootPath, category, filename)
-  writeBibleCard = (
-    rootPath: string,
-    category: string,
-    filename: string,
-    content: string,
-  ) => this.backend.writeBibleCard(rootPath, category, filename, content)
-  readBoard = (rootPath: string) => this.backend.readBoard(rootPath)
-  writeBoard = (rootPath: string, data: PlotBoard) =>
-    this.backend.writeBoard(rootPath, data)
-}
-
-export const storage = new Storage()
-
-export type { ProjectMeta, Chapter, BibleCard, PlotBoard }

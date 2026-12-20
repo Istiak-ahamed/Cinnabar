@@ -1,0 +1,177 @@
+import { BookOpen, FileCode2, FileText, GitCommitHorizontal, Globe, Printer } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import {
+  compileDocx,
+  compileEpub,
+  compileLoreWikiHtml,
+  compileMarkdown,
+  compilePrintHtml,
+  type CompileOptions,
+} from '../lib/exportCompiler'
+import { saveExportBlob, vaultIO, type GitStatusInfo } from '../lib/storage'
+import { useVaultStore } from '../store/useVaultStore'
+
+export const ExportView: React.FC = () => {
+  const project = useVaultStore((s) => s.project)
+  const order = useVaultStore((s) => s.order)
+  const scenes = useVaultStore((s) => s.scenes)
+  const loreCards = useVaultStore((s) => s.loreCards)
+
+  const [opts, setOpts] = useState<CompileOptions>({
+    includeOutlines: true,
+    stripSecrets: true,
+    includeTitlePage: true,
+    sceneDivider: '* * *',
+    numberChapters: true,
+  })
+  const [statusMsg, setStatusMsg] = useState('')
+  const [gitInfo, setGitInfo] = useState<GitStatusInfo | null>(null)
+  const [commitMsg, setCommitMsg] = useState('Draft backup checkpoint')
+
+  useEffect(() => {
+    void vaultIO.gitStatus().then(setGitInfo).catch(() => {})
+  }, [])
+
+  if (!project) return null
+
+  const slug = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'manuscript'
+
+  const runExport = async (kind: 'md' | 'docx' | 'epub' | 'html' | 'wiki') => {
+    setStatusMsg(`Compiling ${kind.toUpperCase()}…`)
+    try {
+      if (kind === 'md') {
+        const md = compileMarkdown(project, order, scenes, opts)
+        await saveExportBlob(`${slug}.md`, md, 'text/markdown;charset=utf-8')
+      } else if (kind === 'docx') {
+        const blob = await compileDocx(project, order, scenes, opts)
+        await saveExportBlob(
+          `${slug}.docx`,
+          blob,
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        )
+      } else if (kind === 'epub') {
+        const blob = await compileEpub(project, order, scenes, opts)
+        await saveExportBlob(`${slug}.epub`, blob, 'application/epub+zip')
+      } else if (kind === 'html') {
+        const html = compilePrintHtml(project, order, scenes, opts)
+        await saveExportBlob(`${slug}-print.html`, html, 'text/html;charset=utf-8')
+      } else {
+        const wiki = compileLoreWikiHtml(project, loreCards, opts.stripSecrets)
+        await saveExportBlob(`${slug}-lore-wiki.html`, wiki, 'text/html;charset=utf-8')
+      }
+      setStatusMsg(`Exported ${kind.toUpperCase()} successfully!`)
+    } catch (err) {
+      setStatusMsg(`Export error: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  return (
+    <div style={{ height: '100%', overflowY: 'auto', padding: '1.75rem 2.25rem' }}>
+      <div style={{ maxWidth: 880, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+        <div>
+          <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-cinnabar)' }}>
+            Publishing Compiler
+          </div>
+          <h1 style={{ margin: '0.2rem 0 0', fontSize: 24 }}>Compile Manuscript, Wiki &amp; Local Git</h1>
+        </div>
+
+        {/* Options */}
+        <section style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1rem', display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'center' }}>
+          <label style={{ fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input type="checkbox" checked={opts.includeTitlePage} onChange={(e) => setOpts({ ...opts, includeTitlePage: e.target.checked })} /> Title Page
+          </label>
+          <label style={{ fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input type="checkbox" checked={opts.includeOutlines} onChange={(e) => setOpts({ ...opts, includeOutlines: e.target.checked })} /> Include Outline Scenes
+          </label>
+          <label style={{ fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input type="checkbox" checked={opts.stripSecrets} onChange={(e) => setOpts({ ...opts, stripSecrets: e.target.checked })} /> Redact Author Secrets
+          </label>
+          <label style={{ fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input type="checkbox" checked={opts.numberChapters} onChange={(e) => setOpts({ ...opts, numberChapters: e.target.checked })} /> Number Chapters
+          </label>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+            Divider:
+            <input className="cinnabar-input" style={{ width: 80, fontSize: 12 }} value={opts.sceneDivider} onChange={(e) => setOpts({ ...opts, sceneDivider: e.target.value })} />
+          </div>
+        </section>
+
+        {/* Export Format Cards */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.9rem' }}>
+          {([
+            { id: 'md', title: 'Markdown (.md)', desc: 'Single clean manuscript file', icon: <FileCode2 size={18} color="var(--color-cinnabar)" /> },
+            { id: 'docx', title: 'Word (.docx)', desc: 'Standard 12pt serif manuscript', icon: <FileText size={18} color="var(--color-cinnabar)" /> },
+            { id: 'epub', title: 'eBook (.epub 3.0)', desc: 'Packaged eBook with TOC', icon: <BookOpen size={18} color="var(--color-cinnabar)" /> },
+            { id: 'html', title: 'Print HTML / PDF', desc: 'Print-ready book layout', icon: <Printer size={18} color="var(--color-cinnabar)" /> },
+            { id: 'wiki', title: 'Lore Wiki (.html)', desc: 'Offline searchable world bible', icon: <Globe size={18} color="var(--color-cinnabar)" /> },
+          ] as const).map((card) => (
+            <button
+              key={card.id}
+              type="button"
+              onClick={() => void runExport(card.id)}
+              style={{
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 10,
+                padding: '1.1rem',
+                textAlign: 'left',
+                cursor: 'pointer',
+                color: 'var(--color-ink)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+              }}
+            >
+              {card.icon}
+              <strong style={{ fontSize: 14 }}>{card.title}</strong>
+              <span style={{ fontSize: 11.5, color: 'var(--color-ink-muted)' }}>{card.desc}</span>
+            </button>
+          ))}
+        </div>
+
+        {statusMsg && (
+          <div style={{ fontSize: 12.5, color: statusMsg.startsWith('Export error') ? 'var(--color-crimson)' : 'var(--color-jade)', fontWeight: 600 }}>
+            {statusMsg}
+          </div>
+        )}
+
+        {/* Local Git Helper */}
+        <section style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+            <GitCommitHorizontal size={16} color="var(--color-cinnabar)" />
+            <strong style={{ fontSize: 13.5 }}>Local Git Backup Helper</strong>
+          </div>
+          <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--color-ink-muted)' }}>
+            {gitInfo ? `${gitInfo.summary}${gitInfo.branch ? ` (branch: ${gitInfo.branch})` : ''}` : 'Checking local Git status…'}
+          </p>
+          {gitInfo?.git_available && !gitInfo.is_repo && (
+            <button
+              type="button"
+              className="btn-cinnabar"
+              onClick={async () => {
+                setStatusMsg(await vaultIO.gitInit())
+                setGitInfo(await vaultIO.gitStatus())
+              }}
+            >
+              Initialize Local Git Repo
+            </button>
+          )}
+          {gitInfo?.git_available && gitInfo.is_repo && (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input className="cinnabar-input" style={{ flex: 1 }} value={commitMsg} onChange={(e) => setCommitMsg(e.target.value)} />
+              <button
+                type="button"
+                className="btn-cinnabar"
+                onClick={async () => {
+                  setStatusMsg(await vaultIO.gitCommitBackup(commitMsg))
+                  setGitInfo(await vaultIO.gitStatus())
+                }}
+              >
+                Create Backup Commit
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}

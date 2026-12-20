@@ -1,10 +1,10 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "cinnabar",
+  "productName": "Cinnabar Studio",
   "version": "0.1.0",
   "identifier": "com.cinnabar.studio",
   "build": {
-    "frontendDist": "../build",
+    "frontendDist": "../dist",
     "devUrl": "http://localhost:3000",
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build"
@@ -12,9 +12,11 @@
   "app": {
     "windows": [
       {
-        "title": "cinnabar",
-        "width": 1400,
-        "height": 900,
+        "title": "Cinnabar Studio",
+        "width": 1440,
+        "height": 920,
+        "minWidth": 1024,
+        "minHeight": 640,
         "resizable": true,
         "fullscreen": false
       }
@@ -22,9 +24,6 @@
     "security": {
       "csp": null
     }
-  },
-  "plugins": {
-    "dialog": {}
   },
   "bundle": {
     "active": true,
@@ -35,9 +34,6 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ],
-    "android": {
-      "debugApplicationIdSuffix": ".debug"
-    }
+    ]
   }
 }

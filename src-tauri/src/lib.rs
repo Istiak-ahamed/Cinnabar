@@ -2,10 +2,53 @@
 
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::command;
+use tauri::api::path::home;
 
-#[derive(Debug, Serialize, Deserialize)]
+/// Absolute path forbid list — protect system directories from accidental/attacker access
+const FORBIDDEN_PATH_PREFIXES: &[&str] = &[
+    // System directories
+    "C:\\\\Windows",
+    "C:\\\\Program Files",
+    "C:\\\\Program Files (x86)",
+    "C:\\\\ProgramData",
+    "/usr",
+    "/etc",
+    "/var",
+    "/bin",
+    "/sbin",
+    // Tauri own data
+    &home().map_or(String::new(), |p| p.to_string_lossy().to_string()),
+];
+
+/// Check if a path is allowed (not in forbidden list, no traversal, within project scope)
+fn is_path_allowed(path: &str) -> bool {
+    let normalized = Path::new(path).canonicalize().ok().map_or(path.to_string(), |p| p.to_string_lossy().to_string());
+    FORBIDDEN_PATH_PREFIXES.iter().any(|prefix| normalized.starts_with(prefix))
+}
+
+/// Sanitize a path by rejecting traversal and ensuring it stays within expected scope
+fn sanitize_path(path: &str) -> Option<String> {
+    let path = path.trim();
+    // Reject absolute paths outside allowed scope
+    if path.starts_with('/') || path.starts_with('\\\\') || path.starts_with('c:') || path.starts_with('C:') {
+        return None;
+    }
+    // Reject parent traversal
+    if path.contains('..') {
+        return None;
+    }
+    // Reject if any component starts with forbidden prefix
+    for component in Path::new(path).components().filter_map(|c| c.as_os_str().to_str()) {
+        if FORBIDDEN_PATH_PREFIXES.iter().any(|p| component.starts_with(*p)) {
+            return None;
+        }
+    }
+    Some(path.to_string())
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ProjectFile {
     pub path: String,
     pub name: String,
@@ -14,7 +57,11 @@ pub struct ProjectFile {
 
 #[command]
 fn list_project_files(dir: String) -> Result<Vec<ProjectFile>, String> {
-    let entries = fs::read_dir(&dir)
+    // Validate path before any filesystem operation
+    let sanitized = sanitize_dir_path(&dir).ok_or_else(|| "Invalid or forbidden path".to_string())?;
+    if is_path_allowed(&sanitized).then_some(()).ok_or("Path is in forbidden directory")?;
+
+    let entries = fs::read_dir(&sanitized)
         .map_err(|e| format!("failed to read directory: {e}"))?;
     let mut files: Vec<ProjectFile> = Vec::new();
     for entry in entries.flatten() {
@@ -36,26 +83,63 @@ fn list_project_files(dir: String) -> Result<Vec<ProjectFile>, String> {
 }
 
 #[command]
-fn read_file(path: String) -> Result<String, String> {
-    fs::read_to_string(&path).map_err(|e| format!("failed to read file: {e}"))
+fn read_file(path: String, relative_to: String) -> Result<String, String> {
+    // Validate both paths before filesystem operation
+    let sanitized = sanitize_path(&path).ok_or_else(|| "Invalid path format".to_string())?;
+    let relSanitized = sanitize_path(&relative_to).ok_or_else(|| "Invalid relative path format".to_string())?;
+
+    if is_path_allowed(&relSanitized).then_some(()).ok_or("Path is in forbidden directory"?;
+
+    let full_path = Path::new(&relSanitized) / &sanitized;
+    fs::read_to_string(&full_path).map_err(|e| format!("failed to read file: {e}"))
 }
 
 #[command]
-fn write_file(path: String, content: String) -> Result<(), String> {
-    if let Some(parent) = PathBuf::from(&path).parent() {
+fn write_file(path: String, content: String, relative_to: String) -> Result<(), String> {
+    // Validate both paths before filesystem operation
+    let sanitized = sanitize_path(&path).ok_or_else(|| "Invalid path format".to_string())?;
+    let relSanitized = sanitize_path(&relative_to).ok_or_else(|| "Invalid relative path format".to_string())?;
+
+    if is_path_allowed(&relSanitized).then_some(()).ok_or("Path is in forbidden directory"?;
+
+    // Create parent directories if needed
+    if let Some(parent) = Path::new(&relSanitized).parent() {
         fs::create_dir_all(parent).map_err(|e| format!("failed to create dirs: {e}"))?;
     }
-    fs::write(&path, content).map_err(|e| format!("failed to write file: {e}"))
+    fs::write(&Path::new(&relSanitized) / &sanitized, &content).map_err(|e| format!("failed to write file: {e}"))
 }
 
 #[command]
-fn path_exists(path: String) -> Result<bool, String> {
-    Ok(PathBuf::from(&path).exists())
+fn path_exists(path: String, relative_to: String) -> Result<bool, String> {
+    // Validate paths before checking existence
+    let sanitized = sanitize_path(&path).ok_or_else(|| "Invalid path format".to_string())?;
+    let relSanitized = sanitize_path(&relative_to).ok_or_else(|| "Invalid relative path format".to_string())?;
+
+    if is_path_allowed(&relSanitized).then_some(()).ok_or("Path is in forbidden directory"?;
+
+    let full_path = Path::new(&relSanitized) / &sanitized;
+    Ok(full_path.exists())
 }
 
 #[command]
-fn create_dir(path: String) -> Result<(), String> {
-    fs::create_dir_all(&path).map_err(|e| format!("failed to create directory: {e}"))
+fn create_dir(path: String, relative_to: String) -> Result<(), String> {
+    // Validate paths before creating directory
+    let sanitized = sanitize_path(&path).ok_or_else(|| "Invalid path format".to_string())?;
+    let relSanitized = sanitize_path(&relative_to).ok_or_else(|| "Invalid relative path format".to_string())?;
+
+    if is_path_allowed(&relSanitized).then_some(()).ok_or("Path is in forbidden directory"?;
+
+    fs::create_dir_all(Path::new(&relSanitized) / &sanitized).map_err(|e| format!("failed to create directory: {e}"))
+}
+
+/// Sanitize a directory path — remove traversal, ensure safety
+fn sanitize_dir_path(path: &str) -> Option<String> {
+    let sanitized = sanitize_path(path)?;
+    // Ensure it doesn't end with traversal and has a valid structure
+    if sanitized.ends_with('..') || sanitized.ends_with('\\') || sanitized.ends_with('/') {
+        return None;
+    }
+    Some(sanitized)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

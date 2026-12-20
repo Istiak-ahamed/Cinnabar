@@ -1,22 +1,11 @@
-export type ThemePreset = 'dark' | 'light' | 'editorial' | 'high-contrast'
+export { applyTheme, ThemePreset } from './theme'
 
-export interface ThemeConfig {
-  id: ThemePreset
-  label: string
-}
+export type { TokenCategory, TokenSet }
+export { DARK_TOKENS, LIGHT_TOKENS, EDITORIAL_TOKENS, HIGH_CONTRAST_TOKENS } from './tokens'
 
 export const THEME_PRESETS: ThemeConfig[] = [
-  { id: 'dark', label: 'Obsidian Dark' },
-  { id: 'light', label: 'Cinnabar Light' },
-  { id: 'editorial', label: 'Editorial Sepia' },
-  { id: 'high-contrast', label: 'High Contrast' },
+  { id: 'dark', label: 'Obsidian Dark', tokens: DARK_TOKENS },
+  { id: 'light', label: 'Cinnabar Light', tokens: LIGHT_TOKENS },
+  { id: 'editorial', label: 'Editorial Sepia', tokens: EDITORIAL_TOKENS },
+  { id: 'high-contrast', label: 'High Contrast', tokens: HIGH_CONTRAST_TOKENS },
 ]
-
-export function applyTheme(theme: ThemePreset, reducedGlass: boolean) {
-  const root = document.documentElement
-  root.classList.remove('theme-dark', 'theme-light', 'theme-editorial', 'theme-high-contrast', 'reduced-glass')
-  root.classList.add(`theme-${theme}`)
-  if (reducedGlass) {
-    root.classList.add('reduced-glass')
-  }
-}

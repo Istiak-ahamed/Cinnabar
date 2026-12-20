@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { storage } from './lib/storage'
 import type { BibleCard, Chapter, ProjectMeta } from './lib/storage'
+import { THEME_PRESETS, applyTheme, ThemePreset } from './lib/theme'
 
 const MENTION_TRIGGER = '@'
 
@@ -18,6 +19,8 @@ function App() {
   const [mentionResults, setMentionResults] = useState<BibleCard[]>([])
   const [showMention, setShowMention] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [currentTheme, setCurrentTheme] = useState<ThemePreset>('dark')
+  const [reducedGlass, setReducedGlass] = useState(false)
 
   const editorRef = useRef<HTMLTextAreaElement>(null)
 
@@ -25,6 +28,10 @@ function App() {
     () => ['characters', 'locations', 'cultivation-systems', 'factions', 'items'],
     [],
   )
+
+  useEffect(() => {
+    applyTheme(currentTheme, reducedGlass)
+  }, [currentTheme, reducedGlass])
 
   // ------------------------------------------------------------------
   // Project lifecycle
@@ -224,15 +231,45 @@ function App() {
 
   return (
     <div className="app-shell">
-      <header className="sidebar-header">
-        <button className="btn-ghost" onClick={openProject} disabled={loading}>
-          {loading ? 'Opening…' : 'Open Project Folder'}
-        </button>
-        {project && (
-          <span style={{ marginLeft: '0.5rem', fontSize: '12px', color: '#9a9aa2' }}>
-            {project.title}
-          </span>
-        )}
+      <header className="sidebar-header" style={{ display: 'flex', flexDirection: 'column', gap: '0.5iraem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+          <button className="btn-ghost" onClick={openProject} disabled={loading}>
+            {loading ? 'Opening…' : 'Open Project Folder'}
+          </button>
+          <select
+            value={currentTheme}
+            onChange={(e) => setCurrentTheme(e.target.value as ThemePreset)}
+            style={{
+              background: 'var(--color-surface)',
+              color: 'var(--color-ink)',
+              border: '1px solid var(--color-border)',
+              borderRadius: '4px',
+              padding: '0.25rem 0.5rem',
+              fontSize: '12px',
+              cursor: 'pointer',
+            }}
+          >
+            {THEME_PRESETS.map((t) => (
+              <option key={t.id} value={t.id}>{t.label}</option>
+            ))}
+          </select>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', fontSize: '11px', color: 'var(--color-ink-muted)' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={reducedGlass}
+              onChange={(e) => setReducedGlass(e.target.checked)}
+              style={{ cursor: 'pointer' }}
+            />
+            Reduced Glass
+          </label>
+          {project && (
+            <span style={{ fontSize: '12px', color: 'var(--color-ink)', fontWeight: 500 }}>
+              {project.title}
+            </span>
+          )}
+        </div>
       </header>
 
       <aside className="sidebar">

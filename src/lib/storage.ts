@@ -12,6 +12,23 @@ import { parseFrontmatter } from './frontmatter'
 const STORAGE_KEY_PREFIX = 'cinnabar:'
 
 // ---------------------------------------------------------------------------
+// Path validation helpers — prevent path traversal, absolute paths, and
+// injection attacks. All frontend paths must pass these before reaching Tauri.
+// ---------------------------------------------------------------------------
+
+const validatePath = (path: string): path is string => {
+  if (!typeof path === 'string' || !path) return false
+  if (path.startsWith('/') || path.startsWith('\\')) return false
+  if (path.includes('..')) return false
+  if (path.length > 255) return false
+  return true
+}
+
+// ---------------------------------------------------------------------------
+// Tauri-backed storage (desktop / mobile)
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
 // Browser / localStorage mock fallback (works in plain `npm run dev` browser)
 // ---------------------------------------------------------------------------
 
@@ -100,6 +117,8 @@ class BrowserStorage {
 
 class TauriStorage {
   private async listDir(rootPath: string, relDir: string): Promise<string[]> {
+    // Validate rootPath before passing to Tauri IPC
+    if (!validatePath(rootPath)) throw new Error('Invalid path: ' + rootPath)
     const target = relDir ? `${rootPath}/${relDir}` : rootPath
     const files = (await invoke('list_project_files', { dir: target })) as Array<{
       path: string
@@ -114,6 +133,8 @@ class TauriStorage {
   }
 
   async readProjectJson(rootPath: string): Promise<ProjectMeta | null> {
+    // Validate path before Tauri IPC call
+    if (!validatePath(rootPath)) throw new Error('Invalid rootPath: ' + rootPath)
     const exists = (await invoke('path_exists', {
       path: `${rootPath}/project.json`,
     })) as boolean
@@ -125,6 +146,8 @@ class TauriStorage {
   }
 
   async writeProjectJson(rootPath: string, data: ProjectMeta): Promise<void> {
+    // Validate path before Tauri IPC call
+    if (!validatePath(rootPath)) throw new Error('Invalid rootPath: ' + rootPath)
     await invoke('write_file', {
       path: `${rootPath}/project.json`,
       content: JSON.stringify(data, null, 2),
@@ -132,6 +155,8 @@ class TauriStorage {
   }
 
   async readChapter(rootPath: string, relPath: string): Promise<Chapter | null> {
+    // Validate paths before Tauri IPC call
+    if (!validatePath(rootPath) || !validatePath(relPath)) throw new Error('Invalid path: rootPath=' + rootPath + ' relPath=' + relPath)
     const full = `${rootPath}/manuscript/${relPath}`
     const exists = (await invoke('path_exists', { path: full })) as boolean
     if (!exists) return null
@@ -146,6 +171,8 @@ class TauriStorage {
   }
 
   async writeChapter(rootPath: string, relPath: string, content: string): Promise<void> {
+    // Validate paths before Tauri IPC call
+    if (!validatePath(rootPath) || !validatePath(relPath)) throw new Error('Invalid path: rootPath=' + rootPath + ' relPath=' + relPath)
     await invoke('write_file', {
       path: `${rootPath}/manuscript/${relPath}`,
       content,

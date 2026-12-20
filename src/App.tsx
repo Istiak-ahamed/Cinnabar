@@ -1,5 +1,5 @@
 import { Columns2, PanelLeft, PanelRight, Search, X } from 'lucide-react'
-import React, { useEffect } from 'react'
+import { useEffect } from 'react'
 import { CodeEditorPane } from './components/CodeEditorPane'
 import { CommandPalette } from './components/CommandPalette'
 import { RightDrawer } from './components/RightDrawer'

@@ -236,7 +236,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         }
       }
 
-      const project = await readJson<ProjectMeta>(
+      const rawProject = await readJson<ProjectMeta>(
         'project.json',
         {
           title: path.split(/[/\\]/).pop() || 'Untitled Novel',
@@ -248,6 +248,11 @@ export const useVaultStore = create<VaultState>((set, get) => ({
           updatedAt: new Date().toISOString(),
         },
       )
+      // Bug 1A migration guard: never let a template label overwrite a real novel title
+      const TEMPLATE_LABELS = ['Web Serial / Light Novel', 'Blank Novel', 'Short Story Collection', 'Audiobook / Script']
+      const project: ProjectMeta = TEMPLATE_LABELS.includes(rawProject.title)
+        ? { ...rawProject, title: path.includes('demo') ? 'Sunken Ink' : (path.split(/[/\\]/).pop() || 'Untitled Novel') }
+        : rawProject
 
       const strands = await readJson<NarrativeStrand[]>('plot/strands.json', [
         { id: 'main-plot', name: 'Main Plot', color: '#dc4c2e', description: 'Primary narrative arc' },

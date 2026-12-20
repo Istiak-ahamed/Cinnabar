@@ -1,8 +1,12 @@
 import { Background, Controls, MiniMap, ReactFlow, type Connection, type Edge, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { Plus, Trash2 } from 'lucide-react'
+import { Download, Plus, Trash2 } from 'lucide-react'
 import React, { useMemo, useState } from 'react'
+import { BloodlineTreeView } from '../components/BloodlineTreeView'
+import { studioDialog } from '../components/ui/useStudioDialog'
+import { saveExportBlob } from '../lib/storage'
 import { getCategoryMeta, type RelationKind } from '../lib/types'
+import { serializeGraphSvg } from '../lib/v318/nodeRouting'
 import { useVaultStore } from '../store/useVaultStore'
 
 const REL_COLOR: Record<RelationKind, string> = {
@@ -26,6 +30,7 @@ export const RelationshipsView: React.FC = () => {
   const [arcFilter, setArcFilter] = useState('all')
   const [extraNodes, setExtraNodes] = useState<string[]>([])
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
+  const [subTab, setSubTab] = useState<'web' | 'tree'>('web')
 
   const visibleEdges = useMemo(
     () => relationships.edges.filter((e) => (arcFilter === 'all' ? true : (e.arc || 'all') === arcFilter)),
@@ -104,9 +109,33 @@ export const RelationshipsView: React.FC = () => {
       <div style={{ padding: '0.65rem 1.25rem', borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <div>
           <strong style={{ fontSize: 13 }}>Node-Based Relationship Web</strong>
-          <span style={{ fontSize: 11, color: 'var(--color-ink-muted)', marginLeft: 10 }}>Drag a wire between nodes to connect · Click palette item to add node</span>
+          <div style={{ display: 'inline-flex', gap: 4, marginLeft: 12 }}>
+            <button type="button" className={subTab === 'web' ? 'btn-cinnabar' : 'btn-ghost'} style={{ fontSize: 10.5, padding: '2px 8px' }} onClick={() => setSubTab('web')}>Node Web</button>
+            <button type="button" className={subTab === 'tree' ? 'btn-cinnabar' : 'btn-ghost'} style={{ fontSize: 10.5, padding: '2px 8px' }} onClick={() => setSubTab('tree')}>Bloodline Tree</button>
+          </div>
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <button
+            type="button"
+            className="btn-ghost"
+            style={{ fontSize: 11 }}
+            onClick={() => {
+              const svg = serializeGraphSvg(
+                nodes.map((n) => ({
+                  id: n.id,
+                  label: String(n.data?.label || n.id),
+                  x: Math.round(n.position.x),
+                  y: Math.round(n.position.y),
+                  color: String((n.style as React.CSSProperties | undefined)?.borderColor || '#dc4c2e'),
+                })),
+                visibleEdges.map((e) => ({ source: e.source, target: e.target, label: e.label, color: REL_COLOR[e.kind] })),
+              )
+              void saveExportBlob('relationship-web.svg', svg, 'image/svg+xml;charset=utf-8')
+              studioDialog.notify('Exported SVG', 'relationship-web.svg', 'success')
+            }}
+          >
+            <Download size={11} /> SVG
+          </button>
           <select className="cinnabar-select" value={arcFilter} onChange={(e) => setArcFilter(e.target.value)} style={{ fontSize: 11.5 }}>
             <option value="all">All Arcs</option>
             <option value="vol-01">Volume I</option>
@@ -119,6 +148,9 @@ export const RelationshipsView: React.FC = () => {
         </div>
       </div>
 
+      {subTab === 'tree' ? (
+        <BloodlineTreeView />
+      ) : (
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
         {/* Side Node Palette */}
         <aside style={{ width: 210, borderRight: '1px solid var(--color-border)', background: 'var(--color-surface)', padding: '0.65rem', overflowY: 'auto' }}>
@@ -196,6 +228,7 @@ export const RelationshipsView: React.FC = () => {
           })}
         </aside>
       </div>
+      )}
     </div>
   )
 }

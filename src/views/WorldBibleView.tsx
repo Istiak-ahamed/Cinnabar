@@ -1,4 +1,4 @@
-import { BookOpen, Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react'
+import { BookOpen, Copy, Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react'
 import React, { useMemo, useState } from 'react'
 import { PowerCalculatorWidget } from '../components/v2/CraftWidgets'
 import { studioDialog } from '../components/ui/useStudioDialog'
@@ -232,6 +232,19 @@ export const WorldBibleView: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  title="Copy Markdown summary (secrets excluded)"
+                  onClick={() => {
+                    const info = Object.entries(active.frontmatter.infobox || {}).map(([k, v]) => `- **${k}:** ${v}`).join('\n')
+                    const md = `# ${active.frontmatter.name}\n${active.frontmatter.role ? `*${active.frontmatter.role}*\n` : ''}\n${info ? `${info}\n\n` : ''}${active.body}`
+                    void navigator.clipboard?.writeText(md)
+                    studioDialog.notify('Copied summary', `${active.frontmatter.name} (secrets excluded)`, 'success')
+                  }}
+                >
+                  <Copy size={12} /> Copy
+                </button>
                 <button type="button" className="btn-ghost" onClick={() => setWikiMode((v) => !v)}>
                   {wikiMode ? <><Pencil size={12} /> Studio Edit</> : <><BookOpen size={12} /> Wiki Reader</>}
                 </button>

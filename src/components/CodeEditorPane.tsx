@@ -6,7 +6,10 @@ import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, type Vi
 import { BookOpen, Clock, Eye, EyeOff, Maximize2, Pause, Play, RotateCcw, Sparkles, Columns2, X } from 'lucide-react'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { countWords, rankLoreCards, readingTimeMinutes, resolveLoreCard } from '../lib/links'
+import { applySmartTypography } from '../lib/v2/smartTypography'
 import { estimateAudiobookMinutes, formatDuration } from '../lib/v3/workspaces'
+import { AmbientMixerPopover } from './editor/AmbientMixerPopover'
+import { studioDialog } from './ui/useStudioDialog'
 import { useVaultStore } from '../store/useVaultStore'
 import type { SceneDoc } from '../lib/types'
 
@@ -391,6 +394,23 @@ export const CodeEditorPane: React.FC<CodeEditorPaneProps> = ({ scene, isSplit, 
             title="Spotlight mode (dim inactive lines)"
           >
             <Sparkles size={11} />
+          </button>
+          <AmbientMixerPopover />
+          <button
+            type="button"
+            onClick={() => {
+              const next = applySmartTypography(scene.body)
+              if (next !== scene.body) {
+                updateSceneBody(scene.path, next)
+                void flushSceneSave(scene.path)
+                studioDialog.notify('Smart typography applied', 'Curly quotes, em-dashes & ellipses updated', 'success')
+              }
+            }}
+            className="btn-ghost"
+            style={{ padding: '2px 7px', fontSize: 11 }}
+            title="Apply smart typography (quotes, em-dashes, ellipses)"
+          >
+            “…”
           </button>
           <button
             type="button"

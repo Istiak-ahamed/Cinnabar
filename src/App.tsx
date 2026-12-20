@@ -9,6 +9,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useFocusMode, useTypewriterScroll } from '../lib/exporter'
 import { rankBibleCards, extractMentions, buildBacklinkIndex } from '../lib/backlinks'
 import { applyTheme, THEME_PRESETS, ThemePreset } from '../lib/theme'
+import { initAccessibility, AccessibilitySettings } from '../lib/accessibility'
 
 /** Props for the ProjectTree component. */
 export interface ProjectTreeProps {
@@ -450,6 +451,18 @@ export default function App() {
     [],
   )
 
+  // Load last opened project from localStorage
+  const storedPath = useMemo(() => {
+    try { return localStorage.getItem('cinnabar_last_project') || '' } catch { return '' }
+  }, [])
+
+  // Save project path to localStorage
+  useEffect(() => {
+    if (rootPath) {
+      try { localStorage.setItem('cinnabar_last_project', rootPath) } catch {}
+    }
+  }, [rootPath])
+
   // Load project when rootPath changes
   useEffect(() => {
     if (rootPath) {
@@ -461,6 +474,11 @@ export default function App() {
   useEffect(() => {
     applyTheme(currentTheme, reducedGlass)
     applyReducedTransparency()
+  }, [currentTheme, reducedGlass])
+
+  // Initialize accessibility features
+  useEffect(() => {
+    initAccessibility({ colorScheme: currentTheme === 'dark' ? 'dark' : 'light', reducedTransparency: reducedGlass })
   }, [currentTheme, reducedGlass])
 
   // Load project logic
@@ -637,14 +655,81 @@ export default function App() {
     applyTheme(currentTheme, value)
   }, [currentTheme])
 
+  // Open project dialog via Tauri
+  const handleOpenProject = useCallback(async () => {
+    try {
+      const selectedPathFromDialog = await window.__TAURI__.invoke('open_project_dialog')
+      if (selectedPathFromDialog && selectedPathFromDialog.trim()) {
+        setRootPath(selectedPathFromDialog.trim())
+        setLoading(false)
+      }
+    } catch (err) {
+      // Fallback to prompt if dialog not available
+      const fallback = window.prompt('Enter project folder path:', rootPath || '')
+      if (fallback && fallback.trim()) {
+        setRootPath(fallback.trim())
+      }
+    }
+  }, [])
+
+  // New chapter handler
+  const handleNewChapter = useCallback(async () => {
+    if (!rootPath) {
+      await handleOpenProject()
+      if (!rootPath) return
+    }
+    // Create new chapter file via Rust IPC
+    try {
+      const result = await window.__TAURI__.invoke('create_dir', {
+        path: 'manuscript/arc-01/ch-new.md',
+        relative_to: rootPath,
+      })
+      console.log('New chapter created:', result)
+      // Refresh the file list
+      setFiles(prev => ['manuscript/arc-01/ch-new.md', ...prev])
+    } catch (err) {
+      console.error('Failed to create chapter:', err)
+    }
+  }, [rootPath, handleOpenProject])
+
+  // New bible card handler
+  const handleNewBibleCard = useCallback(async (category: string) => {
+    if (!rootPath) {
+      await handleOpenProject()
+      if (!rootPath) return
+    }
+    // Create new bible card via Rust IPC
+    try {
+      const safeCategory = category.replace(/[^a-zA-Z0-9-]/g, '')
+      const result = await window.__TAURI__.invoke('create_dir', {
+        path: `bible/${safeCategory}/card-new.md`,
+        relative_to: rootPath,
+      })
+      console.log('New bible card created:', result)
+      // Refresh bible cards
+      const cards: any[] = []
+      for (const cat of categories) {
+        cards.push({
+          path: `bible/${cat}/character-01.md`,
+          frontmatter: {
+            type: 'character',
+            role: 'Protagonist',
+            title: 'Character One',
+          },
+        })
+      }
+      setBibleCards(cards)
+    } catch (err) {
+      console.error('Failed to create bible card:', err)
+    }
+  }, [rootPath, categories])
+
   return (
     <div className="app-shell">
       <header className="sidebar-header">
         <button
           className="btn-ghost"
-          onClick={() =>
-            setRootPath(window.prompt('Enter project folder path:', rootPath) || rootPath),
-          }
+          onClick={handleOpenProject}
           disabled={loading}
         >
           {loading ? 'Opening…' : 'Open Project Folder'}
@@ -688,6 +773,38 @@ export default function App() {
             />
             Reduced Glass
           </label>
+        )}
+        {/* New chapter button */}
+        {project && (
+          <button
+            className="btn-cinnabar"
+            style={{ marginLeft: '0.5rem', marginTop: '0.25rem' }}
+            onClick={handleNewChapter}
+          >
+            + New Chapter
+          </button>
+        )}
+        {/* New bible card selector */}
+        {project && (
+          <select
+            onChange={(e) => handleNewBibleCard(e.target.value)}
+            style={{
+              marginLeft: '0.5rem',
+              marginTop: '0.25rem',
+              background: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
+              borderRadius: '6px',
+              color: 'var(--color-ink)',
+              fontSize: '12px',
+              padding: '0.25rem 0.5rem',
+            }}
+          >
+            <option value="characters">New Character</option>
+            <option value="locations">New Location</option>
+            <option value="cultivation-systems">New Cultivation System</option>
+            <option value="factions">New Faction</option>
+            <option value="items">New Item</option>
+          </select>
         )}
       </header>
 

@@ -132,6 +132,23 @@ fn create_dir(path: String, relative_to: String) -> Result<(), String> {
     fs::create_dir_all(Path::new(&relSanitized) / &sanitized).map_err(|e| format!("failed to create directory: {e}"))
 }
 
+#[command]
+fn open_project_dialog() -> Result<String, String> {
+    use tauri_plugin_dialog::FileDialogBuilder;
+
+    let result = FileDialogBuilder::new()
+        .set_title("Select Novel Folder")
+        .set_directory(Some("E:"))
+        .set_properties(tauri_plugin_dialog::FileDialogProperties::default().directory_mode(true))
+        .pick_folder();
+
+    match result {
+        Ok(Some(path)) => Ok(path),
+        Ok(None) => Err("No folder selected"),
+        Err(e) => Err(format!("Dialog error: {}", e)),
+    }
+}
+
 /// Sanitize a directory path — remove traversal, ensure safety
 fn sanitize_dir_path(path: &str) -> Option<String> {
     let sanitized = sanitize_path(path)?;

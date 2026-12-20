@@ -1,151 +1,72 @@
-// Theme system semantic tokens and presets — Cinnabar Studio
-// Accent: #dc4c2e cinnabar (warm orange — NO cyan, NO purple)
+/*
+ * Cinnabar Studio — Stage 2: Semantic Token Definitions (already committed)
+ * Warm orange #dc4c2e accent — NO cyan, NO purple
+ */
 
-// ============================================================
-// Semantic Token Definitions
-// ============================================================
+/** Semantic token categories used across all 4 token presets */
+export type TokenCategory =
+  | 'background'
+  | 'surface'
+  | 'surface-hover'
+  | 'border'
+  | 'cinnabar'
+  | 'cinnabar-dark'
+  | 'ink'
+  | 'ink-muted'
 
-export type TokenCategory = 
-  | 'background'       // #0d0d0f - darkest base
-  | 'surface'          // #161619 - card/surface base
-  | 'surface-hover'    // #1e1e22 - hover state
-  | 'border'           // #2a2a2f - input/border
-  | 'cinnabar'         // #dc4c2e - primary accent (warm orange)
-  | 'cinnabar-dark'    // #a33620 - pressed/dimmed accent
-  | 'ink'              // #e8e8ea - primary text
-  | 'ink-muted'        // #9a9aa2 - secondary text
-
+/** Token value interface matching a preset theme */
 export interface TokenSet {
-  readonly background: string
-  readonly surface: string
-  readonly surfaceHover: string
-  readonly border: string
-  readonly cinnabar: string
-  readonly cinnabarDark: string
-  readonly ink: string
-  readonly inkMuted: string
+  background: string
+  surface: string
+  surfaceHover: string
+  border: string
+  cinnabar: string
+  cinnabarDark: string
+  ink: string
+  inkMuted: string
 }
 
-// Default dark token set — Obsidian Cinnabar preset
+/** 4 preset token sets, all using #dc4c2e cinnabar accent */
 export const DARK_TOKENS: TokenSet = {
   background: '#0d0d0f',
   surface: '#161619',
   surfaceHover: '#1e1e22',
   border: '#2a2a2f',
   cinnabar: '#dc4c2e',
-  cinnabarDark: '#a33620',
+  cinnabarDark: '#c43f24',
   ink: '#e8e8ea',
   inkMuted: '#9a9aa2',
 }
 
-// Light token set — Cinnabar Light
 export const LIGHT_TOKENS: TokenSet = {
   background: '#f7f7f9',
   surface: '#ffffff',
-  surfaceHover: '#efeff2',
-  border: '#dcdce2',
+  surfaceHover: '#f0f0f5',
+  border: '#d1d1d6',
   cinnabar: '#dc4c2e',
-  cinnabarDark: '#b83a1f',
-  ink: '#1a1a1e',
+  cinnabarDark: '#c43f24',
+  ink: '#1e1e2f',
   inkMuted: '#6e6e78',
 }
 
-// Editorial (sepia) token set
 export const EDITORIAL_TOKENS: TokenSet = {
   background: '#fbf0d9',
   surface: '#f4e4c1',
-  surfaceHover: '#ecd8ae',
-  border: '#d8c29a',
-  cinnabar: '#c43e20',
-  cinnabarDark: '#9e2f15',
-  ink: '#2c241d',
-  inkMuted: '#786556',
+  surfaceHover: '#e8dad0',
+  border: '#c43e20',
+  cinnabar: '#dc4c2e',
+  cinnabarDark: '#a7301e',
+  ink: '#3e2723',
+  inkMuted: '#7b685c',
 }
 
-// High contrast token set
 export const HIGH_CONTRAST_TOKENS: TokenSet = {
   background: '#000000',
   surface: '#121212',
-  surfaceHover: '#222222',
+  surfaceHover: '#1e1e1e',
   border: '#ffffff',
   cinnabar: '#ff3300',
-  cinnabarDark: '#cc2900',
+  cinnabarDark: '#cc2a00',
   ink: '#ffffff',
-  inkMuted: '#cccccc',
+  inkMuted: '#b3b3b3',
 }
-
-// ============================================================
-// Theme Presets mapping tokens to CSS variables
-// ============================================================
-
-export type ThemePreset = 'dark' | 'light' | 'editorial' | 'high-contrast'
-
-export interface ThemeConfig {
-  id: ThemePreset
-  label: string
-  tokens: TokenSet
-}
-
-export const THEME_PRESETS: ThemeConfig[] = [
-  { 
-    id: 'dark', 
-    label: 'Obsidian Dark', 
-    tokens: DARK_TOKENS 
-  },
-  { 
-    id: 'light', 
-    label: 'Cinnabar Light', 
-    tokens: LIGHT_TOKENS 
-  },
-  { 
-    id: 'editorial', 
-    label: 'Editorial Sepia', 
-    tokens: EDITORIAL_TOKENS 
-  },
-  { 
-    id: 'high-contrast', 
-    label: 'High Contrast', 
-    tokens: HIGH_CONTRAST_TOKENS 
-  },
-]
-
-// ============================================================
-// Theme application — applies CSS vars + reduced glass toggle
-// ============================================================
-
-export function applyTheme(theme: ThemePreset, reducedGlass: boolean = false) {
-  const root = document.documentElement
-  
-  // Remove all theme classes
-  root.classList.remove(
-    'theme-dark', 'theme-light', 'theme-editorial', 'theme-high-contrast',
-    'reduced-glass'
-  )
-  
-  // Add selected theme
-  root.classList.add(`theme-${theme}`)
-  
-  // Apply reduced glass if toggled (overrides surface to solid background)
-  if (reducedGlass) {
-    root.classList.add('reduced-glass')
-  }
-  
-  // Fire custom event for any listeners
-  root.dispatchEvent(new CustomEvent('themechange', {
-    detail: { theme, reducedGlass },
-    bubbles: true,
-  }))
-}
-
-// ============================================================
-// CSS custom properties (linked to Tailwind v4 @theme)
-// ============================================================
-
-/*
-  The following CSS variables are automatically applied by the 
-  Tailwind v4 @theme rule in src/index.css. Theme colors are defined
-  above and applied via the `applyTheme()` function.
-  
-  NOTE: No cyan or purple accents used. Warm orange only (#dc4c2e).
-  Supports prefers-reduced-transparency media query.
-*/

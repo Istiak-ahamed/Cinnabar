@@ -381,6 +381,11 @@ function EditorPane({
           border: 'none',
           background: 'transparent',
           outline: 'none',
+          // Focus mode: collapse sidebar/drawer when active
+          ...(focusMode && {
+            padding: '0rem',
+            margin: '0rem',
+          }),
         }}
       />
 
@@ -417,6 +422,11 @@ function EditorPane({
         style={{ fontSize: '12px', color: '#9a9aa2', fontFamily: 'monospace' }}
       >
         {wordCount} words
+      </div>
+      <div className="reading-info"
+        style={{ fontSize: '11px', color: '#6e6e78', marginTop: '0.5rem' }}>
+        {wordCount > 0 && `• ${Math.ceil(wordCount / 200)} min read`}{' '}
+        {focusMode && <span style={{ marginLeft: '1rem', color: '#dc4c2e' }}>&lt;F11&gt; Focus Mode</span>}
       </div>
     </main>
   )
@@ -805,6 +815,17 @@ export default function App() {
             <option value="factions">New Faction</option>
             <option value="items">New Item</option>
           </select>
+        )}
+        {/* Focus mode toggle */}
+        {project && (
+          <button
+            className="btn-ghost"
+            style={{ marginLeft: '0.5rem', marginTop: '0.25rem' }}
+            onClick={() => setFocusMode(!focusMode)}
+            title="Focus Mode (F11 to toggle)"
+          >
+            {focusMode ? 'Exit Focus' : 'Focus Mode'}
+          </button>
         )}
       </header>
 

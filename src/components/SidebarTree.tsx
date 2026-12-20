@@ -83,8 +83,7 @@ export const SidebarTree: React.FC = () => {
     <aside
       data-tour="sidebar-manuscript"
       style={{
-        width: 268,
-        flexShrink: 0,
+        width: '100%',
         background: 'var(--color-surface)',
         borderRight: '1px solid var(--color-border)',
         display: 'flex',

@@ -47,6 +47,16 @@ export const RightDrawer: React.FC = () => {
     () => (activeScene ? snapshots.filter((sn) => sn.targetPath === activeScene.path) : []),
     [snapshots, activeScene],
   )
+  const marginaliaNotes = useMemo(() => {
+    if (!activeScene) return []
+    const out: Array<{ raw: string; text: string; index: number }> = []
+    const re = /%%([\s\S]*?)%%/g
+    let m: RegExpExecArray | null
+    while ((m = re.exec(activeScene.body)) !== null) {
+      out.push({ raw: m[0], text: m[1].trim(), index: m.index })
+    }
+    return out
+  }, [activeScene])
   const echoWords = useMemo(
     () => (activeScene ? findEchoWords(activeScene.body, 3) : []),
     [activeScene],
@@ -86,8 +96,7 @@ export const RightDrawer: React.FC = () => {
     <aside
       data-tour="right-drawer"
       style={{
-        width: 316,
-        flexShrink: 0,
+        width: '100%',
         background: 'var(--color-surface)',
         borderLeft: '1px solid var(--color-border)',
         display: 'flex',
@@ -239,6 +248,31 @@ export const RightDrawer: React.FC = () => {
                   })}
                 </div>
               </div>
+
+              {marginaliaNotes.length > 0 && (
+                <div style={{ background: 'var(--color-background)', border: '1px solid var(--color-border)', borderLeft: '3px solid var(--color-gold)', borderRadius: 6, padding: '0.55rem 0.7rem' }}>
+                  <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-gold)', marginBottom: 4 }}>
+                    Marginalia Notes ({marginaliaNotes.length})
+                  </div>
+                  {marginaliaNotes.map((note, idx) => (
+                    <div key={`${note.index}-${idx}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 11.5, marginBottom: 3 }}>
+                      <span>{note.text || '(empty note)'}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = activeScene.body.slice(0, note.index) + activeScene.body.slice(note.index + note.raw.length)
+                          updateSceneBody(activeScene.path, next)
+                          void flushSceneSave(activeScene.path)
+                        }}
+                        style={{ background: 'none', border: 'none', color: 'var(--color-ink-muted)', cursor: 'pointer', fontSize: 11 }}
+                        title="Remove marginalia note"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {echoWords.length > 0 && (
                 <div style={{ background: 'var(--color-background)', border: '1px solid var(--color-border)', borderRadius: 8, padding: '0.6rem 0.7rem' }}>

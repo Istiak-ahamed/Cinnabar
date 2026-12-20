@@ -1,6 +1,7 @@
-import { MapPin, Ruler, Upload } from 'lucide-react'
+import { Download, MapPin, Plus, Ruler, Trash2, Upload } from 'lucide-react'
 import React, { useState } from 'react'
 import { studioDialog } from '../components/ui/useStudioDialog'
+import { saveExportBlob } from '../lib/storage'
 import type { MapData, MapPin as MapPinType } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
 import { CoachmarkBanner } from '../components/onboarding/CoachmarkBanner'
@@ -151,6 +152,20 @@ export const MapsView: React.FC = () => {
             <Upload size={12} /> Import Map
             <input type="file" accept="image/*" style={{ display: 'none' }} onChange={handleUploadImage} />
           </label>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => {
+              const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720"><image href="${activeMap.imagePath}" width="1200" height="720"/>${activeMap.pins
+                .filter((p) => visibleLayerIds.has(p.layerId))
+                .map((p) => `<g transform="translate(${(p.x / 100) * 1200},${(p.y / 100) * 720})"><circle r="7" fill="${p.color}" stroke="#fff" stroke-width="2"/><text y="-12" text-anchor="middle" fill="#e8e8ea" font-size="14" font-family="sans-serif">${p.label}</text></g>`)
+                .join('')}</svg>`
+              void saveExportBlob(`${activeMap.id}.svg`, svg, 'image/svg+xml;charset=utf-8')
+              studioDialog.notify('Exported Map SVG', `${activeMap.id}.svg`, 'success')
+            }}
+          >
+            <Download size={12} /> SVG
+          </button>
         </div>
       </div>
 
@@ -245,26 +260,55 @@ export const MapsView: React.FC = () => {
         {/* Layers + Pin Inspector */}
         <aside style={{ width: 260, borderLeft: '1px solid var(--color-border)', background: 'var(--color-surface)', padding: '0.9rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <div>
-            <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-ink-muted)', marginBottom: 6 }}>
-              Map Layers
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-ink-muted)' }}>
+                Map Layers ({activeMap.layers.length})
+              </span>
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ padding: '1px 5px', fontSize: 10 }}
+                onClick={async () => {
+                  const name = await studioDialog.prompt('New Map Layer', 'Layer name', '', 'e.g. Trade Routes')
+                  if (!name) return
+                  await saveMap({
+                    ...activeMap,
+                    layers: [...activeMap.layers, { id: `layer-${Date.now()}`, name, visible: true, color: '#d98a2b' }],
+                  })
+                }}
+              >
+                <Plus size={10} />
+              </button>
             </div>
             {activeMap.layers.map((layer) => (
-              <label key={layer.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, marginBottom: 5, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={layer.visible}
-                  onChange={() => {
-                    const nextVisible = !layer.visible
-                    if (!nextVisible && selectedPin?.layerId === layer.id) setSelectedPin(null)
-                    void saveMap({
-                      ...activeMap,
-                      layers: activeMap.layers.map((l) => (l.id === layer.id ? { ...l, visible: nextVisible } : l)),
-                    })
-                  }}
-                />
-                <span style={{ width: 8, height: 8, borderRadius: '50%', background: layer.color }} />
-                {layer.name}
-              </label>
+              <div key={layer.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={layer.visible}
+                    onChange={() => {
+                      const nextVisible = !layer.visible
+                      if (!nextVisible && selectedPin?.layerId === layer.id) setSelectedPin(null)
+                      void saveMap({
+                        ...activeMap,
+                        layers: activeMap.layers.map((l) => (l.id === layer.id ? { ...l, visible: nextVisible } : l)),
+                      })
+                    }}
+                  />
+                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: layer.color }} />
+                  {layer.name}
+                </label>
+                {activeMap.layers.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => void saveMap({ ...activeMap, layers: activeMap.layers.filter((l) => l.id !== layer.id) })}
+                    style={{ background: 'none', border: 'none', color: 'var(--color-ink-muted)', cursor: 'pointer', padding: 2 }}
+                    title="Delete layer"
+                  >
+                    <Trash2 size={10} />
+                  </button>
+                )}
+              </div>
             ))}
           </div>
 

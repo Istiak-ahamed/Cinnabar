@@ -10,6 +10,7 @@ import {
 } from '../lib/exportCompiler'
 import { compileKdpHtml, compileRoyalRoadHtml, createVaultBackupZip, KDP_TRIMS, type KdpTrim } from '../lib/v2/exports'
 import { buildGlossaryAppendix, compileAudiobookScript, compileFountainScript } from '../lib/v318/scriptExport'
+import { buildImportPreview, type ImportMappingPreview } from '../lib/v318/obsidianImporter'
 import { saveExportBlob, vaultIO, type GitStatusInfo } from '../lib/storage'
 import { useVaultStore } from '../store/useVaultStore'
 
@@ -30,6 +31,7 @@ export const ExportView: React.FC = () => {
   const [gitInfo, setGitInfo] = useState<GitStatusInfo | null>(null)
   const [commitMsg, setCommitMsg] = useState('Draft backup checkpoint')
   const [kdpTrim, setKdpTrim] = useState<KdpTrim>('5.5x8.5')
+  const [importPreview, setImportPreview] = useState<ImportMappingPreview[]>([])
 
   useEffect(() => {
     void vaultIO.gitStatus().then(setGitInfo).catch(() => {})
@@ -170,6 +172,36 @@ export const ExportView: React.FC = () => {
             {statusMsg}
           </div>
         )}
+
+        {/* Obsidian / Markdown Folder Importer Preview */}
+        <section style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1rem', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <strong style={{ fontSize: 13.5 }}>Obsidian / Plain Markdown Vault Importer (Dry-Run Preview)</strong>
+            <label className="btn-ghost" style={{ cursor: 'pointer', fontSize: 11 }}>
+              Select Folder…
+              <input
+                type="file"
+                multiple
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const files = Array.from(e.target.files || [])
+                  const rels = files.map((f) => (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name)
+                  setImportPreview(buildImportPreview(rels))
+                  setStatusMsg(`Scanned ${files.length} file(s) — dry-run preview ready (source untouched).`)
+                }}
+              />
+            </label>
+          </div>
+          {importPreview.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, fontSize: 11.5 }}>
+              {importPreview.map((row) => (
+                <div key={row.folder} style={{ padding: '0.45rem 0.65rem', background: 'var(--color-background)', border: '1px solid var(--color-border)', borderRadius: 6 }}>
+                  <strong>{row.folder}</strong> ({row.fileCount}) → <span style={{ color: 'var(--color-cinnabar)' }}>{row.suggestedTarget}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
         {/* Local Git Helper */}
         <section style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1rem' }}>

@@ -460,14 +460,46 @@ export const WorldBibleView: React.FC = () => {
                     <section key={panel.id} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '0.9rem' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                         <strong style={{ fontSize: 13, color: 'var(--color-cinnabar)' }}>{panel.title}</strong>
-                        <button
-                          type="button"
-                          className="btn-ghost"
-                          style={{ padding: '2px 6px', fontSize: 11 }}
-                          onClick={() => updateFm({ panels: (active.frontmatter.panels || []).filter((_, i) => i !== pIdx) })}
-                        >
-                          Remove
-                        </button>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          {pIdx > 0 && (
+                            <button
+                              type="button"
+                              className="btn-ghost"
+                              style={{ padding: '2px 6px', fontSize: 10 }}
+                              title="Move panel up"
+                              onClick={() => {
+                                const next = [...(active.frontmatter.panels || [])]
+                                ;[next[pIdx - 1], next[pIdx]] = [next[pIdx], next[pIdx - 1]]
+                                updateFm({ panels: next })
+                              }}
+                            >
+                              ↑
+                            </button>
+                          )}
+                          {pIdx < (active.frontmatter.panels || []).length - 1 && (
+                            <button
+                              type="button"
+                              className="btn-ghost"
+                              style={{ padding: '2px 6px', fontSize: 10 }}
+                              title="Move panel down"
+                              onClick={() => {
+                                const next = [...(active.frontmatter.panels || [])]
+                                ;[next[pIdx + 1], next[pIdx]] = [next[pIdx], next[pIdx + 1]]
+                                updateFm({ panels: next })
+                              }}
+                            >
+                              ↓
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn-ghost"
+                            style={{ padding: '2px 6px', fontSize: 11 }}
+                            onClick={() => updateFm({ panels: (active.frontmatter.panels || []).filter((_, i) => i !== pIdx) })}
+                          >
+                            Remove
+                          </button>
+                        </div>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         {Object.entries(panel.data).map(([k, v]) => (

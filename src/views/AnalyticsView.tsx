@@ -238,6 +238,33 @@ export const AnalyticsView: React.FC = () => {
           </section>
         </div>
 
+        {/* Pacing & Tension Curve SVG (v3.1.8 Phase 07) */}
+        {scenes.length >= 2 && (
+          <section style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1rem' }}>
+            <h3 style={{ margin: '0 0 0.75rem', fontSize: 13.5 }}>Pacing &amp; Word-Intensity Curve</h3>
+            <svg viewBox="0 0 600 100" style={{ width: '100%', height: 100, display: 'block' }}>
+              {(() => {
+                const maxW = Math.max(100, ...scenes.map((s) => s.wordCount))
+                const pts = scenes.map((s, i) => {
+                  const x = Math.round((i / (scenes.length - 1)) * 580 + 10)
+                  const y = Math.round(90 - (s.wordCount / maxW) * 76)
+                  return `${x},${y}`
+                })
+                return (
+                  <>
+                    <polyline points={pts.join(' ')} fill="none" stroke="#dc4c2e" strokeWidth="2.5" />
+                    {scenes.map((s, i) => {
+                      const x = Math.round((i / (scenes.length - 1)) * 580 + 10)
+                      const y = Math.round(90 - (s.wordCount / maxW) * 76)
+                      return <circle key={s.path} cx={x} cy={y} r="4" fill="#c49a3a"><title>{s.frontmatter.title}: {s.wordCount}w</title></circle>
+                    })}
+                  </>
+                )
+              })()}
+            </svg>
+          </section>
+        )}
+
         {/* Foreshadowing Tracker + Timeline Conflicts */}
         <ForeshadowingPanel />
         {conflicts.length > 0 && (

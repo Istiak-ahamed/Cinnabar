@@ -7,6 +7,7 @@ import { SpotlightTour } from './components/onboarding/SpotlightTour'
 import { WelcomeWizard } from './components/onboarding/WelcomeWizard'
 import { ScratchpadDrawer } from './components/v2/ScratchpadDrawer'
 import { VaultSearchModal } from './components/v2/VaultSearchModal'
+import { BottomDockPanel } from './components/v3/BottomDockPanel'
 import { HomeDashboard } from './components/v3/HomeDashboard'
 import { TopMenuBar } from './components/v3/TopMenuBar'
 import { StudioDialogHost, studioDialog } from './components/ui/useStudioDialog'
@@ -51,6 +52,26 @@ export function App() {
 
   const [scratchpadOpen, setScratchpadOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [bottomDockOpen, setBottomDockOpen] = useState(false)
+  const [leftWidth, setLeftWidth] = useState(268)
+  const [rightWidth, setRightWidth] = useState(316)
+
+  const startResize = (side: 'left' | 'right', e: React.MouseEvent) => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startW = side === 'left' ? leftWidth : rightWidth
+    const onMove = (ev: MouseEvent) => {
+      const dx = ev.clientX - startX
+      if (side === 'left') setLeftWidth(Math.max(190, Math.min(420, startW + dx)))
+      else setRightWidth(Math.max(240, Math.min(500, startW - dx)))
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
   // Mandatory v3.2.1 requirement: cold launch ALWAYS opens Home Dashboard first by default
   const [homeOpen, setHomeOpen] = useState(() => {
     if (typeof window === 'undefined') return true
@@ -105,6 +126,9 @@ export function App() {
       } else if (mod && e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault()
         setSearchOpen(true)
+      } else if (mod && e.key.toLowerCase() === 'j') {
+        e.preventDefault()
+        setBottomDockOpen((v) => !v)
       } else if (e.altKey && e.key.toLowerCase() === 'n') {
         e.preventDefault()
         setScratchpadOpen((v) => !v)
@@ -277,7 +301,21 @@ export function App() {
         <HomeDashboard onEnterStudio={() => setHomeOpen(false)} />
       ) : (
         <div style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-      {!focusMode && leftSidebarOpen && <SidebarTree />}
+      {!focusMode && leftSidebarOpen && (
+        <>
+          <div style={{ width: leftWidth, flexShrink: 0, display: 'flex', minHeight: 0 }}>
+            <SidebarTree />
+          </div>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            title="Drag to resize sidebar (double-click to reset)"
+            onMouseDown={(e) => startResize('left', e)}
+            onDoubleClick={() => setLeftWidth(268)}
+            style={{ width: 4, cursor: 'col-resize', background: 'transparent', flexShrink: 0 }}
+          />
+        </>
+      )}
 
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
         {error && (
@@ -286,6 +324,9 @@ export function App() {
           </div>
         )}
         {renderMainContent()}
+        {!focusMode && (
+          <BottomDockPanel open={bottomDockOpen} height={160} onClose={() => setBottomDockOpen(false)} />
+        )}
 
         {/* Subtle sidebar toggle buttons in bottom corners */}
         {!focusMode && (
@@ -334,7 +375,21 @@ export function App() {
         )}
       </main>
 
-      {!focusMode && rightDrawerOpen && <RightDrawer />}
+      {!focusMode && rightDrawerOpen && (
+        <>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            title="Drag to resize inspector (double-click to reset)"
+            onMouseDown={(e) => startResize('right', e)}
+            onDoubleClick={() => setRightWidth(316)}
+            style={{ width: 4, cursor: 'col-resize', background: 'transparent', flexShrink: 0 }}
+          />
+          <div style={{ width: rightWidth, flexShrink: 0, display: 'flex', minHeight: 0 }}>
+            <RightDrawer />
+          </div>
+        </>
+      )}
         </div>
       )}
       <CommandPalette />

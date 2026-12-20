@@ -112,6 +112,21 @@ canvases/           # Infinite spatial boards (*.canvas.json)
 snapshots/          # Saved historical scene snapshots`}
           </pre>
         </section>
+
+        <section style={{ paddingTop: '0.75rem', borderTop: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+          <div>
+            <strong style={{ color: 'var(--color-ink)' }}>Credits — Istiak Ahamed</strong>
+            <div style={{ fontSize: 11, color: 'var(--color-ink-muted)' }}>Cinnabar Studio v3.2.1 · Local-first, offline-first, open-source writing studio</div>
+          </div>
+          <a
+            href="https://istiakahamed.com"
+            target="_blank"
+            rel="noreferrer"
+            style={{ color: 'var(--color-cinnabar)', textDecoration: 'none', fontWeight: 600 }}
+          >
+            istiakahamed.com ↗
+          </a>
+        </section>
       </div>
     </div>
   )

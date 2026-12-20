@@ -60,7 +60,7 @@ export const WelcomeWizard: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ width: 10, height: 10, borderRadius: '50%', background: 'var(--color-cinnabar)' }} />
             <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.12em', color: 'var(--color-cinnabar)' }}>
-              CINNABAR STUDIO v3.0
+              CINNABAR STUDIO v3.2.1
             </span>
           </div>
           <button type="button" className="btn-ghost" style={{ fontSize: 11 }} onClick={skipTour}>
@@ -149,6 +149,19 @@ export const WelcomeWizard: React.FC = () => {
             </div>
           </>
         )}
+
+        {/* Author Credit Footer */}
+        <div style={{ paddingTop: '0.75rem', borderTop: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: 'var(--color-ink-muted)' }}>
+          <span>Created by <strong style={{ color: 'var(--color-ink)' }}>Istiak Ahamed</strong></span>
+          <a
+            href="https://istiakahamed.com"
+            target="_blank"
+            rel="noreferrer"
+            style={{ color: 'var(--color-cinnabar)', textDecoration: 'none', fontWeight: 600 }}
+          >
+            istiakahamed.com ↗
+          </a>
+        </div>
       </div>
     </div>
   )

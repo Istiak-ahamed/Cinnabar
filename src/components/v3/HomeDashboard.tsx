@@ -30,7 +30,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onEnterStudio }) =
   const project = useVaultStore((s) => s.project)
 
   const [section, setSection] = useState<'home' | 'new' | 'templates' | 'settings'>('home')
-  const [settingsTab, setSettingsTab] = useState<'themes' | 'startup' | 'editor' | 'backups'>('themes')
+  const [settingsTab, setSettingsTab] = useState<'themes' | 'startup' | 'editor' | 'backups' | 'credits'>('themes')
   const [startupMode, setStartupMode] = useState<'home' | 'last'>(() =>
     typeof window !== 'undefined' && window.localStorage.getItem('cinnabar:startupBehavior') === 'last' ? 'last' : 'home',
   )
@@ -255,6 +255,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onEnterStudio }) =
                     { id: 'startup', label: 'Startup & General' },
                     { id: 'editor', label: 'Editor & Craft' },
                     { id: 'backups', label: 'Backups & Safety' },
+                    { id: 'credits', label: 'About & Credits' },
                   ] as const).map((tab) => (
                     <button
                       key={tab.id}
@@ -340,6 +341,27 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onEnterStudio }) =
               {settingsTab === 'backups' && (
                 <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1.1rem', fontSize: 13, color: 'var(--color-ink-muted)', maxWidth: 520 }}>
                   All novel data is stored as plain `.md` and `.json` files in your vault folder. Use **Export &amp; Git** to generate timestamped `.cinnabar-backup.zip` archives or local Git backup commits.
+                </div>
+              )}
+
+              {settingsTab === 'credits' && (
+                <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1.25rem', maxWidth: 560, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-cinnabar)' }}>
+                    Credits &amp; Author
+                  </div>
+                  <h3 style={{ margin: 0, fontSize: 20 }}>Istiak Ahamed</h3>
+                  <p style={{ margin: 0, fontSize: 13, color: 'var(--color-ink-muted)', lineHeight: 1.6 }}>
+                    Creator &amp; lead developer of <strong>Cinnabar Studio v3.2.1</strong> — a local-first, offline-first novel writing and worldbuilding studio built with Tauri v2, Rust, React 19, and CodeMirror 6.
+                  </p>
+                  <a
+                    href="https://istiakahamed.com"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-cinnabar"
+                    style={{ alignSelf: 'flex-start', textDecoration: 'none', marginTop: 4 }}
+                  >
+                    Visit istiakahamed.com ↗
+                  </a>
                 </div>
               )}
             </div>

@@ -2,6 +2,7 @@ import { MapPin, Ruler, Upload } from 'lucide-react'
 import React, { useState } from 'react'
 import type { MapData, MapPin as MapPinType } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
+import { CoachmarkBanner } from '../components/onboarding/CoachmarkBanner'
 
 export const MapsView: React.FC = () => {
   const maps = useVaultStore((s) => s.maps)
@@ -79,6 +80,13 @@ export const MapsView: React.FC = () => {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <CoachmarkBanner
+        id="maps-coachmark"
+        title="Map Pins"
+        description="Click 'Drop Pin' in the map toolbar to place locators. Each pin has a color (#dc4c2e cinnabar) and can be linked to a lore card."
+        onDismiss={() => {}}
+        autoShow={true}
+      />
       <div style={{ padding: '0.65rem 1.25rem', borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <div>
           <strong style={{ fontSize: 13 }}>{activeMap.name}</strong>

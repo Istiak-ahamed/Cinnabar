@@ -56,6 +56,7 @@ export const RightDrawer: React.FC = () => {
 
   return (
     <aside
+      data-tour="right-drawer"
       style={{
         width: 316,
         flexShrink: 0,

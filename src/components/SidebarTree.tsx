@@ -49,14 +49,12 @@ export const SidebarTree: React.FC = () => {
   const createChapter = useVaultStore((s) => s.createChapter)
   const createScene = useVaultStore((s) => s.createScene)
   const deleteScene = useVaultStore((s) => s.deleteScene)
-  const saveOrder = useVaultStore((s) => s.saveOrder)
   const setTheme = useVaultStore((s) => s.setTheme)
   const toggleReducedGlass = useVaultStore((s) => s.toggleReducedGlass)
   const setQuickSwitcherOpen = useVaultStore((s) => s.setQuickSwitcherOpen)
 
   const [collapsedVols, setCollapsedVols] = useState<Record<string, boolean>>({})
   const [collapsedChs, setCollapsedChs] = useState<Record<string, boolean>>({})
-  const [dragScene, setDragScene] = useState<{ path: string; volId: string; chId: string } | null>(null)
 
   const sceneMap = new Map(scenes.map((s) => [s.path, s]))
   const totalWords = scenes.reduce((sum, s) => sum + s.wordCount, 0)
@@ -64,24 +62,6 @@ export const SidebarTree: React.FC = () => {
   const handleOpenFolder = async () => {
     const picked = await pickVaultFolder()
     if (picked) await openVault(picked, true)
-  }
-
-  const handleDropOnScene = async (targetVolId: string, targetChId: string, targetIdx: number) => {
-    if (!dragScene) return
-    const nextVolumes = order.volumes.map((v) => ({
-      ...v,
-      chapters: v.chapters.map((c) => ({
-        ...c,
-        scenes: c.scenes.filter((p) => p !== dragScene.path),
-      })),
-    }))
-    const destVol = nextVolumes.find((v) => v.id === targetVolId)
-    const destCh = destVol?.chapters.find((c) => c.id === targetChId)
-    if (destCh) {
-      destCh.scenes.splice(targetIdx, 0, dragScene.path)
-      await saveOrder({ volumes: nextVolumes })
-    }
-    setDragScene(null)
   }
 
   const navItems: Array<{ id: ActiveView; label: string; icon: React.ReactNode }> = [
@@ -279,17 +259,13 @@ export const SidebarTree: React.FC = () => {
 
                         {!cCollapsed && (
                           <div style={{ paddingLeft: 12 }}>
-                            {ch.scenes.map((sPath, sIdx) => {
+                            {ch.scenes.map((sPath) => {
                               const sc = sceneMap.get(sPath)
                               if (!sc) return null
                               const active = activeTabPath === sc.path && activeView === 'editor'
                               return (
                                 <div
                                   key={sc.path}
-                                  draggable
-                                  onDragStart={() => setDragScene({ path: sc.path, volId: vol.id, chId: ch.id })}
-                                  onDragOver={(e) => e.preventDefault()}
-                                  onDrop={() => void handleDropOnScene(vol.id, ch.id, sIdx)}
                                   onClick={(e) => openFileInTab('scene', sc.path, sc.frontmatter.title, e.ctrlKey || e.metaKey)}
                                   style={{
                                     display: 'flex',

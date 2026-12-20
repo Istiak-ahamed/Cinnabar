@@ -131,7 +131,7 @@ export const TimelineView: React.FC = () => {
                 {ev.scenePath && (
                   <button
                     type="button"
-                    onClick={() => openFileInTab('scene', ev.scenePath!, ev.title)}
+                    onClick={() => openFileInTab('scene', ev.scenePath, ev.title)}
                     style={{ marginTop: 8, background: 'none', border: 'none', color: 'var(--color-cinnabar)', fontSize: 11.5, cursor: 'pointer', padding: 0 }}
                   >
                     Open linked scene →

@@ -15,6 +15,7 @@ import { Plus, Save } from 'lucide-react'
 import React, { useEffect } from 'react'
 import type { CanvasData } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
+import { CoachmarkBanner } from '../components/onboarding/CoachmarkBanner'
 
 export const SpatialCanvasView: React.FC = () => {
   const canvases = useVaultStore((s) => s.canvases)
@@ -128,6 +129,13 @@ export const SpatialCanvasView: React.FC = () => {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <CoachmarkBanner
+        id="canvas-coachmark"
+        title="Spatial Canvas"
+        description="Place nodes on the infinite canvas and connect them with edges. Great for story beats, scene relationships, or visual brainstorming."
+        onDismiss={() => {}}
+        autoShow={true}
+      />
       <div style={{ padding: '0.65rem 1.25rem', borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <strong style={{ fontSize: 13 }}>{activeCanvas.name}</strong>

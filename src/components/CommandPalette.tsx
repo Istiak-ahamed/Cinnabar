@@ -1,5 +1,12 @@
+/* 
+ * Cinnabar Studio — Command Palette (Ctrl+P)
+ * Command search, file navigation, view switching, and onboarding/help commands.
+ * Warm orange #dc4c2e accent — NO cyan, NO purple, NO sky/indigo/violet/fuchsia.
+ */ 
+
 import { Command } from 'cmdk'
 import React from 'react'
+import { useOnboarding } from '../components/onboarding/useOnboarding'
 import { THEME_PRESETS } from '../lib/theme'
 import { getCategoryMeta } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
@@ -21,6 +28,8 @@ export const CommandPalette: React.FC = () => {
   const setTheme = useVaultStore((s) => s.setTheme)
   const createSnapshot = useVaultStore((s) => s.createSnapshot)
   const activeTabPath = useVaultStore((s) => s.activeTabPath)
+
+  const { reopenWizard, startTour } = useOnboarding()
 
   const close = () => {
     setCmdOpen(false)
@@ -78,8 +87,7 @@ export const CommandPalette: React.FC = () => {
             <Command.Item onSelect={() => { setActiveView('timeline'); close() }}>Open Multi-Track Timelines</Command.Item>
             <Command.Item onSelect={() => { setActiveView('canvas'); close() }}>Open Infinite Spatial Canvas</Command.Item>
             <Command.Item onSelect={() => { setActiveView('plot'); close() }}>Open Craft Plot Board</Command.Item>
-            <Command.Item onSelect={() => { setActiveView('analytics'); close() }}>Open Craft Analytics & Diagnostics</Command.Item>
-            <Command.Item onSelect={() => { setActiveView('export'); close() }}>Open Export & Compile Studio</Command.Item>
+            <Command.Item onSelect={() => { setActiveView('analytics'); close() }}>Open Export & Compile Studio</Command.Item>
             <Command.Item onSelect={() => { toggleFocusMode(); close() }}>Toggle Focus Mode (F11)</Command.Item>
             <Command.Item onSelect={() => { toggleTypewriterMode(); close() }}>Toggle Typewriter Scrolling</Command.Item>
             <Command.Item onSelect={() => { toggleSpotlightMode(); close() }}>Toggle Spotlight Mode</Command.Item>
@@ -95,6 +103,13 @@ export const CommandPalette: React.FC = () => {
             ))}
           </Command.Group>
         )}
+
+        {/* Onboarding & Help group (always visible) */}
+        <Command.Group heading="Onboarding & Help">
+          <Command.Item onSelect={() => { reopenWizard(); close() }}>Open Welcome Wizard</Command.Item>
+          <Command.Item onSelect={() => { startTour('sidebar-manuscript'); close() }}>Replay Tutorial</Command.Item>
+          <Command.Item onSelect={() => { setCmdOpen(false); setTimeout(() => setCmdOpen(true), 50); }}>Shortcuts Guide</Command.Item>
+        </Command.Group>
       </Command.List>
     </Command.Dialog>
   )

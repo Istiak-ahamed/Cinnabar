@@ -2,6 +2,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import React, { useState } from 'react'
 import type { BoardNode } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
+import { CoachmarkBanner } from '../components/onboarding/CoachmarkBanner'
 
 const BEAT_TEMPLATES = {
   'three-act': ['Hook', 'Inciting Incident', 'First Plot Point', 'Midpoint Shift', 'All Is Lost', 'Climax', 'Resolution'],
@@ -57,6 +58,13 @@ export const PlotBoardView: React.FC = () => {
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: '1.25rem 1.75rem', gap: '1rem' }}>
+      <CoachmarkBanner
+        id="plot-coachmark"
+        title="Plot Board"
+        description="The plot board uses a xianxia-arc template with columns for setup, conflict, resolution, and beyond. Drag nodes to reorganize your narrative arc."
+        onDismiss={() => {}}
+        autoShow={true}
+      />
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-cinnabar)' }}>

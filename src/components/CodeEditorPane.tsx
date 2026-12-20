@@ -311,6 +311,7 @@ export const CodeEditorPane: React.FC<CodeEditorPaneProps> = ({ scene, isSplit, 
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0, background: 'var(--color-background)' }}>
       {/* Editor Toolbar */}
       <div
+        data-tour="editor-toolbar-focus"
         style={{
           display: 'flex',
           alignItems: 'center',

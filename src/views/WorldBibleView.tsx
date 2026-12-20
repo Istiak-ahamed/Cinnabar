@@ -1,6 +1,7 @@
 import { BookOpen, Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react'
 import React, { useMemo, useState } from 'react'
 import { PowerCalculatorWidget } from '../components/v2/CraftWidgets'
+import { studioDialog } from '../components/ui/useStudioDialog'
 import { findLinkedMentions } from '../lib/links'
 import { computeLoreCompletion } from '../lib/v2/diagnostics'
 import { LORE_TEMPLATES } from '../lib/v2/templates'
@@ -58,9 +59,19 @@ export const WorldBibleView: React.FC = () => {
 
   const handleCreate = async () => {
     const cat: LoreCategory = selectedCat === 'all' ? 'characters' : selectedCat
-    const name = window.prompt(`New ${getCategoryMeta(cat).singular} name:`)
-    if (!name?.trim()) return
-    const card = await createLoreCard(cat, name.trim())
+    const res = await studioDialog.form({
+      title: `New ${getCategoryMeta(cat).singular}`,
+      confirmText: 'Create Card',
+      fields: [
+        { key: 'name', label: 'Name', placeholder: `Enter ${getCategoryMeta(cat).singular.toLowerCase()} name…`, required: true },
+        { key: 'role', label: 'Role / Archetype (Optional)', placeholder: 'e.g. Protagonist, Sect Elder' },
+      ],
+    })
+    if (!res) return
+    const card = await createLoreCard(cat, res.name.trim())
+    if (res.role?.trim()) {
+      await updateLoreCard(card.path, { ...card.frontmatter, role: res.role.trim() }, card.body)
+    }
     setActiveLore(card.path, false)
   }
 
@@ -112,16 +123,15 @@ export const WorldBibleView: React.FC = () => {
             className="cinnabar-select"
             style={{ fontSize: 11 }}
             defaultValue=""
-            onChange={(e) => {
+            onChange={async (e) => {
               const tpl = LORE_TEMPLATES.find((t) => t.id === e.target.value)
               e.target.value = ''
               if (!tpl) return
-              const name = window.prompt(`New ${tpl.name} name:`)
-              if (!name?.trim()) return
-              void createLoreCard(tpl.category, name.trim(), tpl.body).then((card) => {
-                void updateLoreCard(card.path, { ...card.frontmatter, infobox: { ...tpl.infobox } }, tpl.body)
-                setActiveLore(card.path, false)
-              })
+              const name = await studioDialog.prompt(`New ${tpl.name}`, 'Card name', '', `Enter ${tpl.name.toLowerCase()} name…`)
+              if (!name) return
+              const card = await createLoreCard(tpl.category, name, tpl.body)
+              await updateLoreCard(card.path, { ...card.frontmatter, infobox: { ...tpl.infobox } }, tpl.body)
+              setActiveLore(card.path, false)
             }}
           >
             <option value="">+ From Template…</option>
@@ -231,8 +241,13 @@ export const WorldBibleView: React.FC = () => {
                 <button
                   type="button"
                   className="btn-ghost"
-                  onClick={() => {
-                    if (window.confirm(`Delete "${active.frontmatter.name}"?`)) void deleteLoreCard(active.path)
+                  onClick={async () => {
+                    const ok = await studioDialog.confirm(
+                      'Delete Lore Card',
+                      `Delete "${active.frontmatter.name}" from your World Bible?`,
+                      { confirmText: 'Delete', destructive: true },
+                    )
+                    if (ok) void deleteLoreCard(active.path)
                   }}
                 >
                   <Trash2 size={12} />
@@ -444,8 +459,9 @@ export const WorldBibleView: React.FC = () => {
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         {Object.entries(panel.data).map(([k, v]) => (
                           <div key={k}>
-                            <label style={{ display: 'block', fontSize: 11, color: 'var(--color-ink-muted)', marginBottom: 3, textTransform: 'capitalize' }}>
-                              {k} {panel.kind === 'sliders' ? `(${v})` : ''}
+                            <label style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--color-ink-muted)', marginBottom: 3, textTransform: 'capitalize' }}>
+                              <span>{k}</span>
+                              {panel.kind === 'sliders' && <strong style={{ color: 'var(--color-cinnabar)' }}>{Number(v)} / 100</strong>}
                             </label>
                             {panel.kind === 'sliders' ? (
                               <input

@@ -142,15 +142,15 @@ export const RelationshipsView: React.FC = () => {
                   marginBottom: 4,
                   borderRadius: 6,
                   border: '1px solid var(--color-border)',
-                  background: onBoard ? 'transparent' : 'var(--color-background)',
-                  color: onBoard ? 'var(--color-ink-muted)' : 'var(--color-ink)',
+                  background: onBoard ? 'rgba(220,76,46,0.08)' : 'var(--color-background)',
+                  color: 'var(--color-ink)',
                   fontSize: 11.5,
                   cursor: onBoard ? 'default' : 'pointer',
-                  opacity: onBoard ? 0.5 : 1,
+                  opacity: onBoard ? 0.92 : 1,
                 }}
               >
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.frontmatter.name}</span>
-                {!onBoard && <Plus size={11} />}
+                {onBoard ? <span style={{ fontSize: 9, color: 'var(--color-jade)', fontWeight: 700 }}>ON</span> : <Plus size={11} />}
               </button>
             )
           })}
@@ -165,7 +165,11 @@ export const RelationshipsView: React.FC = () => {
             fitView
           >
             <Background color="#2a2a2f" gap={28} />
-            <MiniMap />
+            <MiniMap
+              nodeColor={(n) => String((n.style as React.CSSProperties | undefined)?.borderColor || '#dc4c2e')}
+              maskColor="rgba(13,13,15,0.6)"
+              style={{ background: '#161619', border: '1px solid #2a2a2f' }}
+            />
             <Controls />
           </ReactFlow>
         </div>

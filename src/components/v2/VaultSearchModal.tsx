@@ -2,6 +2,7 @@ import { Replace, Search, X } from 'lucide-react'
 import React, { useMemo, useState } from 'react'
 import { replaceInText, searchVaultScenes } from '../../lib/v2/search'
 import { useVaultStore } from '../../store/useVaultStore'
+import { studioDialog } from '../ui/useStudioDialog'
 
 interface VaultSearchModalProps {
   open: boolean
@@ -30,7 +31,12 @@ export const VaultSearchModal: React.FC<VaultSearchModalProps> = ({ open, onClos
 
   const handleReplaceAll = async () => {
     if (!query || hits.length === 0) return
-    if (!window.confirm(`Replace ${hits.length} match(es) across manuscript scenes?`)) return
+    const ok = await studioDialog.confirm(
+      'Replace Across Vault',
+      `Replace ${hits.length} match(es) for "${query}" across manuscript scenes?`,
+      { confirmText: 'Replace All', destructive: true },
+    )
+    if (!ok) return
     const touched = new Set(hits.map((h) => h.scenePath))
     for (const sc of scenes) {
       if (!touched.has(sc.path)) continue

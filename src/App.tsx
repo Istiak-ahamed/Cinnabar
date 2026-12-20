@@ -9,6 +9,7 @@ import { ScratchpadDrawer } from './components/v2/ScratchpadDrawer'
 import { VaultSearchModal } from './components/v2/VaultSearchModal'
 import { HomeDashboard } from './components/v3/HomeDashboard'
 import { TopMenuBar } from './components/v3/TopMenuBar'
+import { StudioDialogHost, studioDialog } from './components/ui/useStudioDialog'
 import { loadCustomWorkspaces, saveCustomWorkspaces, type WorkspacePreset } from './lib/v3/workspaces'
 import { RightDrawer } from './components/RightDrawer'
 import { SidebarTree } from './components/SidebarTree'
@@ -50,7 +51,11 @@ export function App() {
 
   const [scratchpadOpen, setScratchpadOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [homeOpen, setHomeOpen] = useState(false)
+  // Mandatory v3.2.1 requirement: cold launch ALWAYS opens Home Dashboard first by default
+  const [homeOpen, setHomeOpen] = useState(() => {
+    if (typeof window === 'undefined') return true
+    return window.localStorage.getItem('cinnabar:startupBehavior') !== 'last'
+  })
   const [activeWorkspaceId, setActiveWorkspaceId] = useState('drafting')
   const [customWorkspaces, setCustomWorkspaces] = useState<WorkspacePreset[]>(() => loadCustomWorkspaces())
 
@@ -63,13 +68,13 @@ export function App() {
     if (useVaultStore.getState().rightDrawerOpen !== ws.rightOpen) toggleRightDrawer()
   }
 
-  const handleSaveWorkspace = () => {
-    const name = window.prompt('Save current workspace as:')
-    if (!name?.trim()) return
+  const handleSaveWorkspace = async () => {
+    const name = await studioDialog.prompt('Save Workspace', 'Workspace name', '', 'e.g. Revision Pass')
+    if (!name) return
     const st = useVaultStore.getState()
     const ws: WorkspacePreset = {
       id: `custom-${Date.now()}`,
-      name: name.trim(),
+      name,
       leftOpen: st.leftSidebarOpen,
       rightOpen: st.rightDrawerOpen,
       defaultView: st.activeView,
@@ -80,6 +85,7 @@ export function App() {
     setCustomWorkspaces(next)
     saveCustomWorkspaces(next)
     setActiveWorkspaceId(ws.id)
+    studioDialog.notify('Workspace saved', name, 'success')
   }
 
   useEffect(() => {
@@ -256,10 +262,11 @@ export function App() {
     <div style={{ display: 'flex', flexDirection: 'column', width: '100vw', height: '100vh', overflow: 'hidden', background: 'var(--color-background)', color: 'var(--color-ink)' }}>
       {!focusMode && (
         <TopMenuBar
+          homeOpen={homeOpen}
           activeWorkspaceId={activeWorkspaceId}
           customWorkspaces={customWorkspaces}
           onApplyWorkspace={applyWorkspace}
-          onSaveWorkspace={handleSaveWorkspace}
+          onSaveWorkspace={() => void handleSaveWorkspace()}
           onOpenHome={() => setHomeOpen(true)}
           onOpenSearch={() => setSearchOpen(true)}
           onToggleScratchpad={() => setScratchpadOpen((v) => !v)}
@@ -336,6 +343,7 @@ export function App() {
       <HelpShortcutsModal />
       <ScratchpadDrawer open={scratchpadOpen} onClose={() => setScratchpadOpen(false)} />
       <VaultSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <StudioDialogHost />
     </div>
   )
 }

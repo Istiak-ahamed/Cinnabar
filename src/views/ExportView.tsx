@@ -9,6 +9,7 @@ import {
   type CompileOptions,
 } from '../lib/exportCompiler'
 import { compileKdpHtml, compileRoyalRoadHtml, createVaultBackupZip, KDP_TRIMS, type KdpTrim } from '../lib/v2/exports'
+import { buildGlossaryAppendix, compileAudiobookScript, compileFountainScript } from '../lib/v318/scriptExport'
 import { saveExportBlob, vaultIO, type GitStatusInfo } from '../lib/storage'
 import { useVaultStore } from '../store/useVaultStore'
 
@@ -38,11 +39,11 @@ export const ExportView: React.FC = () => {
 
   const slug = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'manuscript'
 
-  const runExport = async (kind: 'md' | 'docx' | 'epub' | 'html' | 'wiki' | 'kdp' | 'royalroad' | 'backup') => {
+  const runExport = async (kind: 'md' | 'docx' | 'epub' | 'html' | 'wiki' | 'kdp' | 'royalroad' | 'audiobook' | 'fountain' | 'backup') => {
     setStatusMsg(`Compiling ${kind.toUpperCase()}…`)
     try {
       if (kind === 'md') {
-        const md = compileMarkdown(project, order, scenes, opts)
+        const md = compileMarkdown(project, order, scenes, opts) + buildGlossaryAppendix(loreCards)
         await saveExportBlob(`${slug}.md`, md, 'text/markdown;charset=utf-8')
       } else if (kind === 'docx') {
         const blob = await compileDocx(project, order, scenes, opts)
@@ -65,6 +66,12 @@ export const ExportView: React.FC = () => {
         if (!targetScene) throw new Error('No scenes to export')
         const html = compileRoyalRoadHtml(targetScene, '', '', opts.sceneDivider)
         await saveExportBlob(`${slug}-royalroad.html`, html, 'text/html;charset=utf-8')
+      } else if (kind === 'audiobook') {
+        const script = compileAudiobookScript(project, order, scenes, loreCards, 150)
+        await saveExportBlob(`${slug}-audiobook-script.md`, script, 'text/markdown;charset=utf-8')
+      } else if (kind === 'fountain') {
+        const fountain = compileFountainScript(project, order, scenes, loreCards)
+        await saveExportBlob(`${slug}.fountain`, fountain, 'text/plain;charset=utf-8')
       } else if (kind === 'backup') {
         const files = [
           { path: 'project.json', content: JSON.stringify(project, null, 2) },
@@ -130,6 +137,8 @@ export const ExportView: React.FC = () => {
             { id: 'wiki', title: 'Lore Wiki (.html)', desc: 'Offline searchable world bible', icon: <Globe size={18} color="var(--color-cinnabar)" /> },
             { id: 'kdp', title: `KDP Print (${kdpTrim})`, desc: 'Mirror margins & drop caps', icon: <BookOpen size={18} color="var(--color-gold)" /> },
             { id: 'royalroad', title: 'Royal Road HTML', desc: 'Web serial spoilers & dividers', icon: <Sparkles size={18} color="var(--color-amber)" /> },
+            { id: 'audiobook', title: 'Audiobook Script', desc: 'Narrator cues, pauses & WPM', icon: <FileText size={18} color="var(--color-gold)" /> },
+            { id: 'fountain', title: 'Donghua / Fountain', desc: 'Screenplay beat sheet (.fountain)', icon: <FileCode2 size={18} color="var(--color-cinnabar)" /> },
             { id: 'backup', title: 'Vault Backup (.zip)', desc: 'Timestamped full archive', icon: <Archive size={18} color="var(--color-jade)" /> },
           ] as const).map((card) => (
             <button

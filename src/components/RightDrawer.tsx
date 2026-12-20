@@ -4,6 +4,8 @@ import { findLinkedMentions, findUnlinkedMentions, linkSingleMention } from '../
 import { findEchoWords } from '../lib/v2/diagnostics'
 import { getCategoryMeta, type SceneStatus } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
+import { AutoResizeTextarea } from './ui/AutoResizeTextarea'
+import { studioDialog } from './ui/useStudioDialog'
 
 export const RightDrawer: React.FC = () => {
   const rightDrawerTab = useVaultStore((s) => s.rightDrawerTab)
@@ -123,7 +125,7 @@ export const RightDrawer: React.FC = () => {
       </div>
 
       {/* Tab Body */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '0.9rem' }}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0.9rem 0.9rem 2.5rem' }}>
         {rightDrawerTab === 'scene' && (
           activeScene ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
@@ -268,10 +270,9 @@ export const RightDrawer: React.FC = () => {
                   <label style={{ display: 'block', fontSize: 10, textTransform: 'uppercase', color: 'var(--color-ink-muted)', marginBottom: 3 }}>
                     {label}
                   </label>
-                  <textarea
-                    rows={2}
-                    className="cinnabar-textarea"
-                    style={{ width: '100%', resize: 'vertical', fontSize: 12 }}
+                  <AutoResizeTextarea
+                    minRows={2}
+                    style={{ fontSize: 12 }}
                     value={(activeScene.frontmatter[key] as string) || ''}
                     onChange={(e) => void updateSceneFrontmatter(activeScene.path, { [key]: e.target.value })}
                   />
@@ -434,8 +435,10 @@ export const RightDrawer: React.FC = () => {
                   type="button"
                   className="btn-cinnabar"
                   onClick={() => {
-                    void createSnapshot(activeScene.path, snapLabel || 'Milestone')
+                    const label = snapLabel.trim() || `Snapshot ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                    void createSnapshot(activeScene.path, label)
                     setSnapLabel('')
+                    studioDialog.notify('Snapshot saved', label, 'success')
                   }}
                 >
                   <Camera size={12} /> Save
@@ -473,10 +476,13 @@ export const RightDrawer: React.FC = () => {
                         type="button"
                         className="btn-ghost"
                         style={{ fontSize: 10, padding: '2px 7px' }}
-                        onClick={() => {
-                          if (window.confirm('Restore this snapshot over current scene prose?')) {
-                            void restoreSnapshot(activeScene.path, sn.path)
-                          }
+                        onClick={async () => {
+                          const ok = await studioDialog.confirm(
+                            'Restore Snapshot',
+                            `Replace current prose in "${activeScene.frontmatter.title}" with snapshot "${sn.label}"?`,
+                            { confirmText: 'Restore', destructive: true },
+                          )
+                          if (ok) void restoreSnapshot(activeScene.path, sn.path)
                         }}
                       >
                         <RotateCcw size={10} /> Restore

@@ -1,6 +1,6 @@
 [package]
 name = "cinnabar"
-version = "3.0.0"
+version = "3.2.1"
 description = "Cinnabar Studio — Local-first, offline-first novel writing desktop app"
 authors = ["Cinnabar Studio"]
 license = "MIT"

@@ -3,6 +3,7 @@ import React, { useState } from 'react'
 import { getRecentVaults, pickVaultFolder } from '../../lib/storage'
 import { THEME_PRESETS } from '../../lib/theme'
 import { GENRE_PRESETS, PROJECT_FORMATS, type ProjectFormatMode } from '../../lib/v3/workspaces'
+import { GenreSelector } from '../ui/GenreSelector'
 import { useVaultStore } from '../../store/useVaultStore'
 import { useOnboarding } from '../onboarding/useOnboarding'
 
@@ -15,7 +16,7 @@ const TEMPLATES = [
   { id: 'serial', name: 'Web Serial / Light Novel', genre: 'Light Novel / Web Serial', mode: 'chapter-release' as ProjectFormatMode, desc: 'Episode release cadence with author notes.' },
   { id: 'xianxia', name: 'Xianxia / Progression Epic', genre: 'Xianxia / Cultivation', mode: 'hybrid' as ProjectFormatMode, desc: 'Cultivation realm ladder, sects & artifacts.' },
   { id: 'short', name: 'Short Story Collection', genre: 'General Fiction', mode: 'manuscript' as ProjectFormatMode, desc: 'Multiple standalone stories in one vault.' },
-  { id: 'script', name: 'Audiobook / Script', genre: 'Sci-Fi / Space Opera', mode: 'manuscript' as ProjectFormatMode, desc: 'Timing estimates at 150 WPM for narrators.' },
+  { id: 'script', name: 'Audiobook / Script', genre: 'Audio Drama / Script', mode: 'manuscript' as ProjectFormatMode, desc: 'Timing estimates at 150 WPM for narrators & voice scripts.' },
 ]
 
 export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onEnterStudio }) => {
@@ -26,8 +27,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onEnterStudio }) =
   const setTheme = useVaultStore((s) => s.setTheme)
   const runtimeMode = useVaultStore((s) => s.runtimeMode)
   const startTour = useOnboarding((s) => s.startTour)
+  const project = useVaultStore((s) => s.project)
 
   const [section, setSection] = useState<'home' | 'new' | 'templates' | 'settings'>('home')
+  const [settingsTab, setSettingsTab] = useState<'themes' | 'startup' | 'editor' | 'backups'>('themes')
+  const [startupMode, setStartupMode] = useState<'home' | 'last'>(() =>
+    typeof window !== 'undefined' && window.localStorage.getItem('cinnabar:startupBehavior') === 'last' ? 'last' : 'home',
+  )
   const [title, setTitle] = useState('Untitled Novel')
   const [author, setAuthor] = useState('Author')
   const [genre, setGenre] = useState(GENRE_PRESETS[0])
@@ -98,8 +104,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onEnterStudio }) =
           </button>
         ))}
         <div style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--color-border)' }}>
-          <button type="button" className="btn-ghost" style={{ width: '100%', justifyContent: 'center' }} onClick={onEnterStudio}>
-            Return to Active Vault →
+          <button type="button" className="btn-ghost" style={{ width: '100%', justifyContent: 'center', fontSize: 11.5 }} onClick={onEnterStudio}>
+            Resume: {project?.title || 'Active Vault'} →
           </button>
         </div>
       </aside>
@@ -174,12 +180,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onEnterStudio }) =
               <input className="cinnabar-input" placeholder="Author Name" value={author} onChange={(e) => setAuthor(e.target.value)} />
               <div>
                 <label style={{ display: 'block', fontSize: 11, color: 'var(--color-ink-muted)', marginBottom: 4 }}>Genre</label>
-                <select className="cinnabar-select" style={{ width: '100%' }} value={genre} onChange={(e) => setGenre(e.target.value)}>
-                  {GENRE_PRESETS.map((g) => <option key={g} value={g}>{g}</option>)}
-                </select>
-                {genre === 'Other (Custom...)' && (
-                  <input className="cinnabar-input" style={{ width: '100%', marginTop: 8 }} placeholder="Type your custom genre…" value={customGenre} onChange={(e) => setCustomGenre(e.target.value)} />
-                )}
+                <GenreSelector value={genre === 'Other (Custom...)' ? customGenre : genre} onChange={(val) => {
+                  if (GENRE_PRESETS.slice(0, -1).includes(val)) {
+                    setGenre(val)
+                    setCustomGenre('')
+                  } else {
+                    setGenre('Other (Custom...)')
+                    setCustomGenre(val)
+                  }
+                }} />
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: 11, color: 'var(--color-ink-muted)', marginBottom: 6 }}>Project Format</label>
@@ -237,29 +246,102 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onEnterStudio }) =
           )}
 
           {section === 'settings' && (
-            <div>
-              <h2 style={{ margin: '0 0 0.75rem', fontSize: 20 }}>8 Studio Themes</h2>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.8rem' }}>
-                {THEME_PRESETS.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTheme(t.id)}
-                    style={{
-                      textAlign: 'left',
-                      padding: '0.85rem',
-                      borderRadius: 10,
-                      cursor: 'pointer',
-                      background: t.tokens.background,
-                      color: t.tokens.ink,
-                      border: `2px solid ${theme === t.id ? 'var(--color-cinnabar)' : t.tokens.border}`,
-                    }}
-                  >
-                    <strong style={{ fontSize: 12.5, display: 'block', marginBottom: 4 }}>{t.label}</strong>
-                    <span style={{ fontSize: 11, opacity: 0.75 }}>Warm ink &amp; cinnabar</span>
-                  </button>
-                ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <h2 style={{ margin: 0, fontSize: 22 }}>Themes &amp; Studio Settings</h2>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  {([
+                    { id: 'themes', label: 'Appearance & Themes' },
+                    { id: 'startup', label: 'Startup & General' },
+                    { id: 'editor', label: 'Editor & Craft' },
+                    { id: 'backups', label: 'Backups & Safety' },
+                  ] as const).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      className={settingsTab === tab.id ? 'btn-cinnabar' : 'btn-ghost'}
+                      style={{ fontSize: 11.5 }}
+                      onClick={() => setSettingsTab(tab.id)}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              {settingsTab === 'themes' && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.85rem' }}>
+                  {THEME_PRESETS.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setTheme(t.id)}
+                      style={{
+                        textAlign: 'left',
+                        padding: '0.9rem',
+                        borderRadius: 10,
+                        cursor: 'pointer',
+                        background: t.tokens.background,
+                        color: t.tokens.ink,
+                        border: `2px solid ${theme === t.id ? t.tokens.cinnabar : t.tokens.border}`,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        <span style={{ width: 12, height: 12, borderRadius: 3, background: t.tokens.surface, border: `1px solid ${t.tokens.border}` }} />
+                        <span style={{ width: 12, height: 12, borderRadius: 3, background: t.tokens.cinnabar }} />
+                        <span style={{ width: 12, height: 12, borderRadius: 3, background: t.tokens.ink }} />
+                      </div>
+                      <strong style={{ fontSize: 12.5 }}>{t.label}</strong>
+                      <span style={{ fontSize: 11, color: t.tokens.inkMuted, lineHeight: 1.4 }}>{t.description}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {settingsTab === 'startup' && (
+                <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1.1rem', display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 520 }}>
+                  <strong style={{ fontSize: 14 }}>Startup Behavior</strong>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                    <input
+                      type="radio"
+                      name="startupBehavior"
+                      checked={startupMode === 'home'}
+                      onChange={() => {
+                        setStartupMode('home')
+                        window.localStorage.setItem('cinnabar:startupBehavior', 'home')
+                      }}
+                    />
+                    Always open Home Dashboard on launch (Default)
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                    <input
+                      type="radio"
+                      name="startupBehavior"
+                      checked={startupMode === 'last'}
+                      onChange={() => {
+                        setStartupMode('last')
+                        window.localStorage.setItem('cinnabar:startupBehavior', 'last')
+                      }}
+                    />
+                    Reopen last active project automatically
+                  </label>
+                </div>
+              )}
+
+              {settingsTab === 'editor' && (
+                <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1.1rem', fontSize: 13, color: 'var(--color-ink-muted)', maxWidth: 520 }}>
+                  Editor defaults: Atomic autosave every 650ms · Dual `[[WikiLink]]` &amp; `&#123;@mention&#125;` autocomplete · Narrator WPM: 150 · Local zero-AI diagnostics.
+                </div>
+              )}
+
+              {settingsTab === 'backups' && (
+                <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1.1rem', fontSize: 13, color: 'var(--color-ink-muted)', maxWidth: 520 }}>
+                  All novel data is stored as plain `.md` and `.json` files in your vault folder. Use **Export &amp; Git** to generate timestamped `.cinnabar-backup.zip` archives or local Git backup commits.
+                </div>
+              )}
             </div>
           )}
         </div>

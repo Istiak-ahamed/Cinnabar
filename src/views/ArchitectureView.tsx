@@ -1,5 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react'
 import React, { useState } from 'react'
+import { GenreSelector } from '../components/ui/GenreSelector'
 import { slugify } from '../lib/links'
 import { useVaultStore } from '../store/useVaultStore'
 
@@ -68,11 +69,9 @@ export const ArchitectureView: React.FC = () => {
           </div>
           <div>
             <label style={{ display: 'block', fontSize: 11, color: 'var(--color-ink-muted)', marginBottom: 4 }}>Genre</label>
-            <input
-              className="cinnabar-input"
-              style={{ width: '100%' }}
+            <GenreSelector
               value={project.genre}
-              onChange={(e) => void updateProjectMeta({ genre: e.target.value })}
+              onChange={(val) => void updateProjectMeta({ genre: val })}
             />
           </div>
         </div>

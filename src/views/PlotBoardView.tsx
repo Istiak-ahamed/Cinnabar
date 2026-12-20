@@ -1,5 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react'
 import React, { useState } from 'react'
+import { studioDialog } from '../components/ui/useStudioDialog'
 import type { BoardNode } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
 import { CoachmarkBanner } from '../components/onboarding/CoachmarkBanner'
@@ -27,11 +28,15 @@ export const PlotBoardView: React.FC = () => {
   ]
 
   const addNode = async (status: BoardNode['status'] = 'todo') => {
-    const title = newTitle.trim() || window.prompt('New beat / card title:') || ''
-    if (!title.trim()) return
+    let title = newTitle.trim()
+    if (!title) {
+      const res = await studioDialog.prompt('Add Plot Beat', 'Beat or card title', '', 'e.g. Ambush at Jade Gate')
+      if (!res) return
+      title = res
+    }
     const next: BoardNode = {
       id: `beat-${Date.now()}`,
-      title: title.trim(),
+      title,
       status,
     }
     await saveBoard({ ...board, nodes: [...board.nodes, next] })
@@ -46,7 +51,12 @@ export const PlotBoardView: React.FC = () => {
   }
 
   const applyTemplate = async (key: keyof typeof BEAT_TEMPLATES) => {
-    if (!window.confirm(`Append ${BEAT_TEMPLATES[key].length} beats from "${key}" template?`)) return
+    const ok = await studioDialog.confirm(
+      'Apply Beat Template',
+      `Append ${BEAT_TEMPLATES[key].length} beats from the "${key}" template to your Plot Board?`,
+      { confirmText: 'Append Beats' },
+    )
+    if (!ok) return
     const extra: BoardNode[] = BEAT_TEMPLATES[key].map((b, i) => ({
       id: `tpl-${key}-${Date.now()}-${i}`,
       title: b,

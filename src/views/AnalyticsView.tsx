@@ -18,22 +18,22 @@ export const AnalyticsView: React.FC = () => {
   const coChars = useMemo(() => loreCards.filter((c) => c.category === 'characters'), [loreCards])
   const coMatrix = useMemo(() => computeCoAppearanceMatrix(scenes, coChars), [scenes, coChars])
   const [deadlineDate, setDeadlineDate] = useState('')
+  const [mountNow] = useState(() => Date.now())
   const target = project?.targetWordCount || 80000
   const remainingWords = Math.max(0, target - data.totalWords)
-  const daysUntil = deadlineDate ? Math.max(1, Math.ceil((new Date(deadlineDate).getTime() - Date.now()) / 86400000)) : null
+  const daysUntil = deadlineDate ? Math.max(1, Math.ceil((new Date(deadlineDate).getTime() - mountNow) / 86400000)) : null
   const dailyPace = daysUntil ? Math.ceil(remainingWords / daysUntil) : null
   const pct = Math.min(100, Math.round((data.totalWords / target) * 100))
 
   // Last 14 days velocity
   const recentDays = useMemo(() => {
     const out: Array<{ date: string; words: number }> = []
-    const now = Date.now()
     for (let i = 13; i >= 0; i--) {
-      const d = new Date(now - i * 86400000).toISOString().slice(0, 10)
+      const d = new Date(mountNow - i * 86400000).toISOString().slice(0, 10)
       out.push({ date: d, words: stats.dailyWords[d] || 0 })
     }
     return out
-  }, [stats.dailyWords])
+  }, [stats.dailyWords, mountNow])
   const maxDayWords = Math.max(100, ...recentDays.map((d) => d.words))
 
   return (

@@ -17,25 +17,25 @@
 }
 
 .theme-light {
-  --color-background: #f7f7f9;
+  --color-background: #f2f2f6;
   --color-surface: #ffffff;
-  --color-surface-hover: #efeff2;
-  --color-border: #dcdce2;
-  --color-cinnabar: #dc4c2e;
-  --color-cinnabar-dark: #b83a1f;
-  --color-ink: #1a1a1e;
-  --color-ink-muted: #6e6e78;
+  --color-surface-hover: #e7e7ee;
+  --color-border: #bdbdc9;
+  --color-cinnabar: #c63c1e;
+  --color-cinnabar-dark: #9e2d15;
+  --color-ink: #17171c;
+  --color-ink-muted: #52525c;
 }
 
 .theme-editorial {
-  --color-background: #fbf0d9;
-  --color-surface: #f4e4c1;
-  --color-surface-hover: #ecd8ae;
-  --color-border: #d8c29a;
-  --color-cinnabar: #c43e20;
-  --color-cinnabar-dark: #9e2f15;
-  --color-ink: #2c241d;
-  --color-ink-muted: #786556;
+  --color-background: #f6e7c7;
+  --color-surface: #fff7e6;
+  --color-surface-hover: #ebd7ae;
+  --color-border: #b89c6f;
+  --color-cinnabar: #a63218;
+  --color-cinnabar-dark: #7f240f;
+  --color-ink: #241c15;
+  --color-ink-muted: #5c4c3f;
 }
 
 .theme-high-contrast {
@@ -72,14 +72,14 @@
 }
 
 .theme-rice-paper {
-  --color-background: #f6f3ec;
-  --color-surface: #fcfaf5;
-  --color-surface-hover: #ece7dc;
-  --color-border: #d5cec0;
-  --color-cinnabar: #c83e22;
-  --color-cinnabar-dark: #a02e16;
-  --color-ink: #23201c;
-  --color-ink-muted: #6e675e;
+  --color-background: #f1ece0;
+  --color-surface: #fcfaf4;
+  --color-surface-hover: #e4ddcf;
+  --color-border: #b8b09f;
+  --color-cinnabar: #a93218;
+  --color-cinnabar-dark: #822510;
+  --color-ink: #1e1b17;
+  --color-ink-muted: #585249;
 }
 
 .theme-crimson-archive {

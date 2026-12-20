@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Cinnabar Studio",
-  "version": "3.0.0",
+  "version": "3.2.1",
   "identifier": "com.cinnabar.studio",
   "build": {
     "frontendDist": "../dist",

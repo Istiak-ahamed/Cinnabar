@@ -1,5 +1,6 @@
 import { MapPin, Ruler, Upload } from 'lucide-react'
 import React, { useState } from 'react'
+import { studioDialog } from '../components/ui/useStudioDialog'
 import type { MapData, MapPin as MapPinType } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
 import { CoachmarkBanner } from '../components/onboarding/CoachmarkBanner'
@@ -37,23 +38,43 @@ export const MapsView: React.FC = () => {
       return
     }
     if (dropMode) {
-      const label = window.prompt('Pin label:')
-      if (!label?.trim()) {
-        setDropMode(false)
-        return
-      }
+      setDropMode(false)
+      const res = await studioDialog.form({
+        title: 'Drop Map Pin',
+        confirmText: 'Place Pin',
+        fields: [
+          { key: 'label', label: 'Pin Label', placeholder: 'e.g. Jade Mountain Gate', required: true },
+          {
+            key: 'layerId',
+            label: 'Layer / Category',
+            type: 'select',
+            defaultValue: activeMap.layers[0]?.id || 'sects',
+            options: activeMap.layers.map((l) => ({ value: l.id, label: l.name })),
+          },
+          {
+            key: 'lorePath',
+            label: 'Linked Lore Card (Optional)',
+            type: 'select',
+            defaultValue: '',
+            options: [{ value: '', label: 'None' }, ...loreCards.map((c) => ({ value: c.path, label: c.frontmatter.name }))],
+          },
+        ],
+      })
+      if (!res) return
+      const layer = activeMap.layers.find((l) => l.id === res.layerId) || activeMap.layers[0]
       const pin: MapPinType = {
         id: `pin-${Date.now()}`,
-        layerId: activeMap.layers[0]?.id || 'sects',
+        layerId: layer?.id || 'sects',
         x,
         y,
-        label: label.trim(),
+        label: res.label.trim(),
         kind: 'city',
-        color: '#dc4c2e',
+        color: layer?.color || '#dc4c2e',
+        lorePath: res.lorePath || undefined,
       }
       await saveMap({ ...activeMap, pins: [...activeMap.pins, pin] })
       setSelectedPin(pin)
-      setDropMode(false)
+      studioDialog.notify('Pin placed', pin.label, 'success')
     }
   }
 
@@ -121,7 +142,10 @@ export const MapsView: React.FC = () => {
             <option value="hex">Hex Tactical</option>
           </select>
           {gridMode !== 'none' && (
-            <input type="range" min={0.1} max={0.8} step={0.05} value={gridOpacity} onChange={(e) => setGridOpacity(Number(e.target.value))} style={{ width: 64, accentColor: 'var(--color-cinnabar)' }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--color-ink-muted)' }}>
+              <input type="range" min={0.1} max={0.8} step={0.05} value={gridOpacity} onChange={(e) => setGridOpacity(Number(e.target.value))} style={{ width: 64, accentColor: 'var(--color-cinnabar)' }} />
+              <span>{Math.round(gridOpacity * 100)}%</span>
+            </div>
           )}
           <label className="btn-ghost" style={{ cursor: 'pointer' }}>
             <Upload size={12} /> Import Map
@@ -147,17 +171,23 @@ export const MapsView: React.FC = () => {
           >
             <img src={activeMap.imagePath} alt={activeMap.name} style={{ width: '100%', display: 'block', userSelect: 'none' }} />
 
-            {/* Grid Overlay */}
+            {/* Grid Overlay — exact seamless tessellation */}
             {gridMode !== 'none' && (
               <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', opacity: gridOpacity }}>
                 <defs>
                   {gridMode === 'square' ? (
                     <pattern id="cinnabar-sq-grid" width="40" height="40" patternUnits="userSpaceOnUse">
-                      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#c49a3a" strokeWidth="0.8" />
+                      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#c49a3a" strokeWidth="1" />
                     </pattern>
                   ) : (
-                    <pattern id="cinnabar-hex-grid" width="46" height="40" patternUnits="userSpaceOnUse">
-                      <path d="M 23 0 L 46 10 L 46 30 L 23 40 L 0 30 L 0 10 Z" fill="none" stroke="#c49a3a" strokeWidth="0.8" />
+                    <pattern id="cinnabar-hex-grid" width="54" height="31.176" patternUnits="userSpaceOnUse">
+                      <path
+                        d="M 9 0 L 27 0 L 36 15.588 L 27 31.176 L 9 31.176 L 0 15.588 Z M 36 15.588 L 54 15.588"
+                        fill="none"
+                        stroke="#c49a3a"
+                        strokeWidth="1"
+                        vectorEffect="non-scaling-stroke"
+                      />
                     </pattern>
                   )}
                 </defs>
@@ -224,9 +254,11 @@ export const MapsView: React.FC = () => {
                   type="checkbox"
                   checked={layer.visible}
                   onChange={() => {
+                    const nextVisible = !layer.visible
+                    if (!nextVisible && selectedPin?.layerId === layer.id) setSelectedPin(null)
                     void saveMap({
                       ...activeMap,
-                      layers: activeMap.layers.map((l) => (l.id === layer.id ? { ...l, visible: !l.visible } : l)),
+                      layers: activeMap.layers.map((l) => (l.id === layer.id ? { ...l, visible: nextVisible } : l)),
                     })
                   }}
                 />

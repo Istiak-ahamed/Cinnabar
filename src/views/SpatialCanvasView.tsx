@@ -13,6 +13,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import { Plus, Save } from 'lucide-react'
 import React, { useEffect } from 'react'
+import { studioDialog } from '../components/ui/useStudioDialog'
 import type { CanvasData } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
 import { CoachmarkBanner } from '../components/onboarding/CoachmarkBanner'
@@ -104,27 +105,38 @@ export const SpatialCanvasView: React.FC = () => {
     await saveCanvas({ ...activeCanvas, nodes: nextNodes, edges: nextEdges })
   }
 
-  const addNote = () => {
-    const text = window.prompt('Sticky note title:', 'New Idea')
-    if (!text?.trim()) return
+  const addNote = async () => {
+    const res = await studioDialog.form({
+      title: 'New Sticky Note',
+      confirmText: 'Add Note',
+      fields: [
+        { key: 'title', label: 'Note Title', placeholder: 'e.g. Foreshadowing Twist', required: true },
+        { key: 'body', label: 'Details (Optional)', type: 'textarea', placeholder: 'Short scene reminder…' },
+      ],
+    })
+    if (!res) return
     const id = `cn-${Date.now()}`
+    const content = res.body?.trim() ? `${res.title.trim()}\n${res.body.trim()}` : res.title.trim()
     setNodes((ns) => [
       ...ns,
       {
         id,
-        position: { x: 180 + (ns.length % 5) * 40, y: 140 + (ns.length % 5) * 30 },
-        data: { label: text.trim(), kind: 'note' },
+        position: { x: 240 + (ns.length % 4) * 32, y: 160 + (ns.length % 4) * 28 },
+        data: { label: content, kind: 'note' },
         style: {
           background: 'var(--color-surface)',
           border: '1.5px solid #3b8c6e',
           color: 'var(--color-ink)',
           borderRadius: 8,
-          padding: '10px 12px',
-          width: 210,
+          padding: '12px 14px',
+          width: 220,
+          minHeight: 110,
           fontSize: 12,
+          whiteSpace: 'pre-wrap' as const,
         },
       },
     ])
+    studioDialog.notify('Sticky note added', res.title.trim(), 'success')
   }
 
   return (
@@ -144,7 +156,7 @@ export const SpatialCanvasView: React.FC = () => {
           </span>
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
-          <button type="button" className="btn-ghost" onClick={addNote}>
+          <button type="button" className="btn-ghost" onClick={() => void addNote()}>
             <Plus size={12} /> Sticky Note
           </button>
           <button type="button" className="btn-cinnabar" onClick={() => void persist()}>

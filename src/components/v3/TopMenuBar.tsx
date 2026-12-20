@@ -7,6 +7,7 @@ import { useVaultStore } from '../../store/useVaultStore'
 import { useOnboarding } from '../onboarding/useOnboarding'
 
 interface TopMenuBarProps {
+  homeOpen?: boolean
   activeWorkspaceId: string
   customWorkspaces: WorkspacePreset[]
   onApplyWorkspace: (ws: WorkspacePreset) => void
@@ -17,6 +18,7 @@ interface TopMenuBarProps {
 }
 
 export const TopMenuBar: React.FC<TopMenuBarProps> = ({
+  homeOpen = false,
   activeWorkspaceId,
   customWorkspaces,
   onApplyWorkspace,
@@ -194,37 +196,39 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
           padding: '2px 10px',
           fontSize: 11,
           cursor: 'pointer',
-          minWidth: 200,
+          minWidth: 220,
           justifyContent: 'center',
         }}
       >
         <Search size={11} />
-        <span>{project?.title || 'Home'} — Search (Ctrl+P)</span>
+        <span>{homeOpen ? 'Cinnabar Studio — Home' : `${project?.title || 'Untitled Novel'} — Search (Ctrl+P)`}</span>
       </button>
 
       {/* Right: Workspace Pills + Status + Native Window Controls */}
       <div style={{ display: 'flex', alignItems: 'center', height: '100%' }}>
-        <div style={{ display: 'flex', gap: 2, marginRight: 8 }}>
-          {BUILTIN_WORKSPACES.slice(0, 4).map((ws) => (
-            <button
-              key={ws.id}
-              type="button"
-              onClick={() => onApplyWorkspace(ws)}
-              style={{
-                background: activeWorkspaceId === ws.id ? 'rgba(220,76,46,0.16)' : 'transparent',
-                color: activeWorkspaceId === ws.id ? 'var(--color-cinnabar)' : 'var(--color-ink-muted)',
-                border: 'none',
-                borderRadius: 4,
-                padding: '2px 6px',
-                fontSize: 10.5,
-                fontWeight: activeWorkspaceId === ws.id ? 600 : 400,
-                cursor: 'pointer',
-              }}
-            >
-              {ws.name}
-            </button>
-          ))}
-        </div>
+        {!homeOpen && (
+          <div style={{ display: 'flex', gap: 2, marginRight: 8 }}>
+            {BUILTIN_WORKSPACES.map((ws) => (
+              <button
+                key={ws.id}
+                type="button"
+                onClick={() => onApplyWorkspace(ws)}
+                style={{
+                  background: activeWorkspaceId === ws.id ? 'rgba(220,76,46,0.16)' : 'transparent',
+                  color: activeWorkspaceId === ws.id ? 'var(--color-cinnabar)' : 'var(--color-ink-muted)',
+                  border: 'none',
+                  borderRadius: 4,
+                  padding: '2px 6px',
+                  fontSize: 10.5,
+                  fontWeight: activeWorkspaceId === ws.id ? 600 : 400,
+                  cursor: 'pointer',
+                }}
+              >
+                {ws.name}
+              </button>
+            ))}
+          </div>
+        )}
 
         <span
           title={`Autosave: ${saveStatus}`}

@@ -21,10 +21,10 @@ import {
 } from 'lucide-react'
 import React, { useState } from 'react'
 import { pickVaultFolder } from '../lib/storage'
-import { THEME_PRESETS, type ThemePreset } from '../lib/theme'
 import { LORE_CATEGORIES, type ActiveView, type SceneStatus } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
 import { useOnboarding } from './onboarding/useOnboarding'
+import { studioDialog } from './ui/useStudioDialog'
 
 const STATUS_COLOR: Record<SceneStatus, string> = {
   outline: '#6e6e78',
@@ -41,7 +41,6 @@ export const SidebarTree: React.FC = () => {
   const loreCards = useVaultStore((s) => s.loreCards)
   const activeView = useVaultStore((s) => s.activeView)
   const activeTabPath = useVaultStore((s) => s.activeTabPath)
-  const theme = useVaultStore((s) => s.theme)
   const reducedGlass = useVaultStore((s) => s.reducedGlass)
 
   const setActiveView = useVaultStore((s) => s.setActiveView)
@@ -51,7 +50,6 @@ export const SidebarTree: React.FC = () => {
   const createChapter = useVaultStore((s) => s.createChapter)
   const createScene = useVaultStore((s) => s.createScene)
   const deleteScene = useVaultStore((s) => s.deleteScene)
-  const setTheme = useVaultStore((s) => s.setTheme)
   const toggleReducedGlass = useVaultStore((s) => s.toggleReducedGlass)
   const setQuickSwitcherOpen = useVaultStore((s) => s.setQuickSwitcherOpen)
   const setHelpOpen = useOnboarding((s) => s.setHelpOpen)
@@ -175,9 +173,9 @@ export const SidebarTree: React.FC = () => {
           </span>
           <button
             type="button"
-            onClick={() => {
-              const title = window.prompt('New volume title:', `Volume ${order.volumes.length + 1}`)
-              if (title?.trim()) void createVolume(title.trim())
+            onClick={async () => {
+              const title = await studioDialog.prompt('New Volume', 'Volume title', `Volume ${order.volumes.length + 1}`)
+              if (title) void createVolume(title)
             }}
             style={{ background: 'none', border: 'none', color: 'var(--color-ink-muted)', cursor: 'pointer', padding: 2 }}
             title="New Volume"
@@ -210,10 +208,10 @@ export const SidebarTree: React.FC = () => {
                 </span>
                 <button
                   type="button"
-                  onClick={(e) => {
+                  onClick={async (e) => {
                     e.stopPropagation()
-                    const t = window.prompt('New chapter title:', `Chapter ${vol.chapters.length + 1}`)
-                    if (t?.trim()) void createChapter(vol.id, t.trim())
+                    const t = await studioDialog.prompt('New Chapter', 'Chapter title', `Chapter ${vol.chapters.length + 1}`)
+                    if (t) void createChapter(vol.id, t)
                   }}
                   style={{ background: 'none', border: 'none', color: 'var(--color-ink-muted)', cursor: 'pointer', padding: 2 }}
                   title="Add Chapter"
@@ -249,10 +247,10 @@ export const SidebarTree: React.FC = () => {
                             <span style={{ fontSize: 10, opacity: 0.7 }}>{chWords}</span>
                             <button
                               type="button"
-                              onClick={(e) => {
+                              onClick={async (e) => {
                                 e.stopPropagation()
-                                const t = window.prompt('New scene title:', 'Untitled Scene')
-                                if (t?.trim()) void createScene(vol.id, ch.id, t.trim())
+                                const t = await studioDialog.prompt('New Scene', 'Scene title', 'Untitled Scene')
+                                if (t) void createScene(vol.id, ch.id, t)
                               }}
                               style={{ background: 'none', border: 'none', color: 'var(--color-ink-muted)', cursor: 'pointer', padding: 1 }}
                               title="Add Scene"
@@ -304,11 +302,14 @@ export const SidebarTree: React.FC = () => {
                                     <span style={{ fontSize: 10, opacity: 0.6 }}>{sc.wordCount}</span>
                                     <button
                                       type="button"
-                                      onClick={(e) => {
+                                      onClick={async (e) => {
                                         e.stopPropagation()
-                                        if (window.confirm(`Delete scene "${sc.frontmatter.title}"?`)) {
-                                          void deleteScene(sc.path)
-                                        }
+                                        const ok = await studioDialog.confirm(
+                                          'Delete Scene',
+                                          `Delete scene "${sc.frontmatter.title}"? This removes the Markdown file from disk.`,
+                                          { confirmText: 'Delete', destructive: true },
+                                        )
+                                        if (ok) void deleteScene(sc.path)
                                       }}
                                       style={{ background: 'none', border: 'none', color: 'var(--color-ink-muted)', cursor: 'pointer', opacity: 0.5, padding: 1 }}
                                       title="Delete scene"
@@ -368,37 +369,31 @@ export const SidebarTree: React.FC = () => {
         </div>
       </div>
 
-      {/* Footer Theme Controls */}
-      <div style={{ padding: '0.55rem 0.7rem', borderTop: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', gap: 6 }}>
-        <select
-          className="cinnabar-select"
-          value={theme}
-          onChange={(e) => setTheme(e.target.value as ThemePreset)}
-          style={{ flex: 1, fontSize: 11, padding: '0.28rem 0.4rem' }}
-          aria-label="Theme preset"
-        >
-          {THEME_PRESETS.map((t) => (
-            <option key={t.id} value={t.id}>{t.label}</option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={toggleReducedGlass}
-          className="btn-ghost"
-          style={{ padding: '0.28rem 0.45rem', fontSize: 10, borderColor: reducedGlass ? 'var(--color-cinnabar)' : undefined }}
-          title="Toggle reduced glass"
-        >
-          <GitBranch size={11} />
-        </button>
-        <button
-          type="button"
-          onClick={() => setHelpOpen(true)}
-          className="btn-ghost"
-          style={{ padding: '0.28rem 0.45rem', fontSize: 10 }}
-          title="Help, Shortcuts & Replay Tour"
-        >
-          <HelpCircle size={11} />
-        </button>
+      {/* Footer Utility Bar (Theme lives in TopMenuBar -> View & Home -> Settings) */}
+      <div style={{ padding: '0.5rem 0.7rem', borderTop: '1px solid var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+        <span style={{ fontSize: 10.5, color: 'var(--color-ink-muted)', fontFamily: 'var(--font-mono)' }}>
+          {runtimeMode === 'tauri' ? '● LOCAL DISK' : '● SANDBOX'}
+        </span>
+        <div style={{ display: 'flex', gap: 4 }}>
+          <button
+            type="button"
+            onClick={toggleReducedGlass}
+            className="btn-ghost"
+            style={{ padding: '0.28rem 0.45rem', fontSize: 10, borderColor: reducedGlass ? 'var(--color-cinnabar)' : undefined }}
+            title="Toggle reduced glass"
+          >
+            <GitBranch size={11} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setHelpOpen(true)}
+            className="btn-ghost"
+            style={{ padding: '0.28rem 0.45rem', fontSize: 10 }}
+            title="Help, Shortcuts & Replay Tour"
+          >
+            <HelpCircle size={11} />
+          </button>
+        </div>
       </div>
     </aside>
   )

@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { open, save } from '@tauri-apps/plugin-dialog'
+import { idbDelete, idbGet, idbListKeys, idbSet } from './v2/indexedDb'
 
 export interface VaultFileEntry {
   path: string
@@ -37,7 +38,16 @@ export function getRecentVaults(): string[] {
 export function pushRecentVault(path: string): void {
   const clean = path.trim()
   if (!clean) return
-  const next = [clean, ...getRecentVaults().filter((p) => p !== clean)].slice(0, 8)
+  const next = [clean, ...getRecentVaults().filter((p) => p !== clean)].slice(0, 12)
+  try {
+    localStorage.setItem(RECENTS_KEY, JSON.stringify(next))
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function removeRecentVault(path: string): void {
+  const next = getRecentVaults().filter((p) => p !== path)
   try {
     localStorage.setItem(RECENTS_KEY, JSON.stringify(next))
   } catch {
@@ -50,23 +60,33 @@ class BrowserVaultBackend {
     return `${BROWSER_PREFIX}${vaultId}::`
   }
 
-  async setActiveVault(_path: string): Promise<string> {
-    return _path
+  async setActiveVault(path: string): Promise<string> {
+    return path
   }
 
   async listFiles(vaultId: string): Promise<VaultFileEntry[]> {
     const pfx = this.prefix(vaultId)
+    const keys = new Set<string>()
+    try {
+      const idbKeys = await idbListKeys(pfx)
+      for (const k of idbKeys) keys.add(k)
+    } catch {
+      // fall back to localStorage
+    }
+    if (typeof localStorage !== 'undefined') {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i)
+        if (k && k.startsWith(pfx)) keys.add(k)
+      }
+    }
     const out: VaultFileEntry[] = []
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i)
-      if (!k || !k.startsWith(pfx)) continue
+    for (const k of keys) {
       const rel = k.slice(pfx.length)
-      const val = localStorage.getItem(k) || ''
       out.push({
         path: rel,
         name: rel.split('/').pop() || rel,
         is_dir: false,
-        size: val.length,
+        size: 0,
         modified_ms: Date.now(),
       })
     }
@@ -74,17 +94,41 @@ class BrowserVaultBackend {
   }
 
   async readFile(vaultId: string, relPath: string): Promise<string> {
-    const v = localStorage.getItem(this.prefix(vaultId) + relPath)
-    if (v === null) throw new Error(`File not found: ${relPath}`)
-    return v
+    const key = this.prefix(vaultId) + relPath
+    try {
+      const v = await idbGet(key)
+      if (v !== null) return v
+    } catch {
+      // fallback to localStorage
+    }
+    if (typeof localStorage !== 'undefined') {
+      const legacy = localStorage.getItem(key)
+      if (legacy !== null) {
+        // Migrate lazily into IndexedDB
+        void idbSet(key, legacy).catch(() => {})
+        return legacy
+      }
+    }
+    throw new Error(`File not found: ${relPath}`)
   }
 
   async writeFile(vaultId: string, relPath: string, content: string): Promise<void> {
-    localStorage.setItem(this.prefix(vaultId) + relPath, content)
+    const key = this.prefix(vaultId) + relPath
+    try {
+      await idbSet(key, content)
+    } catch {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(key, content)
+    }
   }
 
   async exists(vaultId: string, relPath: string): Promise<boolean> {
-    return localStorage.getItem(this.prefix(vaultId) + relPath) !== null
+    const key = this.prefix(vaultId) + relPath
+    try {
+      if ((await idbGet(key)) !== null) return true
+    } catch {
+      // ignore
+    }
+    return typeof localStorage !== 'undefined' && localStorage.getItem(key) !== null
   }
 
   async createDir(_vaultId: string, _relPath: string): Promise<void> {
@@ -93,15 +137,24 @@ class BrowserVaultBackend {
 
   async deletePath(vaultId: string, relPath: string): Promise<void> {
     const pfx = this.prefix(vaultId)
-    localStorage.removeItem(pfx + relPath)
-    // Also clean virtual folder children
-    const dirPrefix = pfx + relPath.replace(/\/$/, '') + '/'
-    const toRemove: string[] = []
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i)
-      if (k && k.startsWith(dirPrefix)) toRemove.push(k)
+    const key = pfx + relPath
+    try {
+      await idbDelete(key)
+      const children = await idbListKeys(pfx + relPath.replace(/\/$/, '') + '/')
+      for (const c of children) await idbDelete(c)
+    } catch {
+      // ignore
     }
-    for (const k of toRemove) localStorage.removeItem(k)
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(key)
+      const dirPrefix = pfx + relPath.replace(/\/$/, '') + '/'
+      const toRemove: string[] = []
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i)
+        if (k && k.startsWith(dirPrefix)) toRemove.push(k)
+      }
+      for (const k of toRemove) localStorage.removeItem(k)
+    }
   }
 
   async renamePath(vaultId: string, from: string, to: string): Promise<void> {
@@ -111,7 +164,7 @@ class BrowserVaultBackend {
   }
 
   async writeBinaryFile(_vaultId: string, _relPath: string, _bytes: Uint8Array): Promise<void> {
-    // Not persisted raw in localStorage fallback; downloads directly on export
+    // Triggered as direct download on export in browser mode
   }
 
   async gitStatus(): Promise<GitStatusInfo> {
@@ -235,7 +288,6 @@ export async function saveExportBlob(
     if (!target) return false
   }
 
-  // Trigger clean browser/webview download
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

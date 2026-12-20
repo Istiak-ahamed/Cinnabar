@@ -106,7 +106,17 @@ fn write_file(path: String, content: String, relative_to: String) -> Result<(), 
     if let Some(parent) = Path::new(&relSanitized).parent() {
         fs::create_dir_all(parent).map_err(|e| format!("failed to create dirs: {e}"))?;
     }
-    fs::write(&Path::new(&relSanitized) / &sanitized, &content).map_err(|e| format!("failed to write file: {e}"))
+
+    // Atomic write: write to temp file then rename to prevent corruption on crash/power loss
+    let tmp_path = format!("{}.tmp", &Path::new(&relSanitized) / &sanitized);
+    fs::write(&tmp_path, &content).map_err(|e| format!("failed to write temp file: {e}"))?;
+    // Wait a moment then rename (on Windows, rename across same filesystem is atomic)
+    let target_path = &Path::new(&relSanitized) / &sanitized;
+    // Remove original if exists, then rename temp to target
+    let _ = fs::remove_file(target_path);
+    fs::rename(&tmp_path, target_path).map_err(|e| format!("failed to rename temp file: {e}"))?;
+
+    Ok(())
 }
 
 #[command]

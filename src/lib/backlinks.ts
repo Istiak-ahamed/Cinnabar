@@ -26,20 +26,12 @@ export function scanMentionAtCursor(text: string, cursorPos: number): MentionMat
 
   // Look backwards from cursor for a '@' character
   let atIdx = -1
-  let charsBefore = ''
 
   for (let i = pos - 1; i >= 0; i--) {
     const ch = text[i]
     if (ch === '@') {
       atIdx = i
       break
-    }
-    charsBefore = ch + charsBefore
-
-    // Stop if we hit a whitespace or start of meaningful token boundary
-    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
-      // Check if there's another @ further left that might be valid
-      // But we found one, keep going left to see if there's a better match
     }
   }
 
@@ -169,7 +161,7 @@ export function buildBacklinkIndex(
   // Consolidate duplicates and count occurrences
   for (const [cardPath, entries] of index.entries()) {
     // Group by chapterPath to count occurrences
-    const chapterMap = new Map<string { chapterCount: number; snippets: string[] }>()
+    const chapterMap = new Map<string, { chapterCount: number; snippets: string[] }>()
     for (const entry of entries) {
       const existing = chapterMap.get(entry.chapterPath)
       if (existing) {

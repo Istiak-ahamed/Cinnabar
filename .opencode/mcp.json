@@ -1,0 +1,14 @@
+{
+  "servers": {
+    "tauri": {
+      "command": "npx",
+      "args": ["-y", "@hypothesi/tauri-mcp-server"],
+      "description": "Inspect/debug live Tauri v2 WebView and IPC calls"
+    },
+    "context7": {
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp@latest"],
+      "description": "Live Tauri v2, React 19, and Tailwind docs"
+    }
+  }
+}

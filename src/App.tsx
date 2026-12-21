@@ -11,6 +11,7 @@ import { BottomDockPanel } from './components/v3/BottomDockPanel'
 import { HomeDashboard } from './components/v3/HomeDashboard'
 import { TopMenuBar } from './components/v3/TopMenuBar'
 import { StudioDialogHost, studioDialog } from './components/ui/useStudioDialog'
+import { StudioErrorBoundary } from './components/ui/StudioErrorBoundary'
 import { checkForUpdates } from './lib/updater'
 import { loadCustomWorkspaces, saveCustomWorkspaces, type WorkspacePreset } from './lib/v3/workspaces'
 import { RightDrawer } from './components/RightDrawer'
@@ -319,13 +320,17 @@ export function App() {
         </>
       )}
 
-      <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
+      <main style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', position: 'relative' }}>
         {error && (
           <div style={{ background: 'rgba(184,50,39,0.2)', borderBottom: '1px solid var(--color-crimson)', padding: '0.35rem 1rem', fontSize: 12, color: 'var(--color-ink)' }}>
             {error}
           </div>
         )}
-        {renderMainContent()}
+        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          <StudioErrorBoundary viewName={activeView}>
+            {renderMainContent()}
+          </StudioErrorBoundary>
+        </div>
         {!focusMode && (
           <BottomDockPanel open={bottomDockOpen} height={160} onClose={() => setBottomDockOpen(false)} />
         )}

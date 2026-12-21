@@ -19,9 +19,9 @@ import {
   Trash2,
   Users,
 } from 'lucide-react'
-import React, { useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { pickVaultFolder } from '../lib/storage'
-import { LORE_CATEGORIES, type ActiveView, type SceneStatus } from '../lib/types'
+import { LORE_CATEGORIES, type ActiveView, type ManuscriptOrder, type SceneStatus } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
 import { useOnboarding } from './onboarding/useOnboarding'
 import { studioDialog } from './ui/useStudioDialog'
@@ -50,12 +50,93 @@ export const SidebarTree: React.FC = () => {
   const createChapter = useVaultStore((s) => s.createChapter)
   const createScene = useVaultStore((s) => s.createScene)
   const deleteScene = useVaultStore((s) => s.deleteScene)
+  const saveOrder = useVaultStore((s) => s.saveOrder)
   const toggleReducedGlass = useVaultStore((s) => s.toggleReducedGlass)
   const setQuickSwitcherOpen = useVaultStore((s) => s.setQuickSwitcherOpen)
   const setHelpOpen = useOnboarding((s) => s.setHelpOpen)
 
   const [collapsedVols, setCollapsedVols] = useState<Record<string, boolean>>({})
   const [collapsedChs, setCollapsedChs] = useState<Record<string, boolean>>({})
+  const [draggingScene, setDraggingScene] = useState<string | null>(null)
+  const [dropTarget, setDropTarget] = useState<{ volId: string; chId: string; scenePath?: string; pos: 'before' | 'after' | 'inside' } | null>(null)
+  const [lastOrderUndo, setLastOrderUndo] = useState<{ prev: ManuscriptOrder; label: string } | null>(null)
+  const expandTimerRef = useRef<number | null>(null)
+
+  const clearExpandTimer = () => {
+    if (expandTimerRef.current !== null) {
+      window.clearTimeout(expandTimerRef.current)
+      expandTimerRef.current = null
+    }
+  }
+
+  const moveSceneInOrder = useCallback(
+    async (scenePath: string, targetVolId: string, targetChId: string, refScenePath?: string, pos: 'before' | 'after' | 'inside' = 'inside') => {
+      if (refScenePath && refScenePath === scenePath) return
+      const prevOrder: ManuscriptOrder = JSON.parse(JSON.stringify(order))
+      const stripped: ManuscriptOrder = {
+        volumes: order.volumes.map((v) => ({
+          ...v,
+          chapters: v.chapters.map((c) => ({
+            ...c,
+            scenes: c.scenes.filter((p) => p !== scenePath),
+          })),
+        })),
+      }
+      const next: ManuscriptOrder = {
+        volumes: stripped.volumes.map((v) =>
+          v.id !== targetVolId
+            ? v
+            : {
+                ...v,
+                chapters: v.chapters.map((c) => {
+                  if (c.id !== targetChId) return c
+                  const list = [...c.scenes]
+                  if (pos === 'inside' || !refScenePath) {
+                    list.push(scenePath)
+                  } else {
+                    const idx = list.indexOf(refScenePath)
+                    const insertAt = idx === -1 ? list.length : pos === 'before' ? idx : idx + 1
+                    list.splice(insertAt, 0, scenePath)
+                  }
+                  return { ...c, scenes: list }
+                }),
+              },
+        ),
+      }
+      await saveOrder(next)
+      const movedTitle = scenes.find((s) => s.path === scenePath)?.frontmatter.title || 'Scene'
+      setLastOrderUndo({ prev: prevOrder, label: movedTitle })
+      studioDialog.notify('Moved Scene', `"${movedTitle}" reordered — use Undo in Manuscript header to revert.`, 'info')
+    },
+    [order, saveOrder, scenes],
+  )
+
+  // Alt+Up / Alt+Down keyboard reordering + Escape to cancel active drag
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && draggingScene) {
+        clearExpandTimer()
+        setDraggingScene(null)
+        setDropTarget(null)
+        return
+      }
+      if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !activeTabPath) return
+      for (const vol of order.volumes) {
+        for (const ch of vol.chapters) {
+          const idx = ch.scenes.indexOf(activeTabPath)
+          if (idx === -1) continue
+          const swapIdx = e.key === 'ArrowUp' ? idx - 1 : idx + 1
+          if (swapIdx < 0 || swapIdx >= ch.scenes.length) return
+          e.preventDefault()
+          const targetPath = ch.scenes[swapIdx]
+          void moveSceneInOrder(activeTabPath, vol.id, ch.id, targetPath, e.key === 'ArrowUp' ? 'before' : 'after')
+          return
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [activeTabPath, draggingScene, moveSceneInOrder, order.volumes])
 
   const sceneMap = new Map(scenes.map((s) => [s.path, s]))
   const totalWords = scenes.reduce((sum, s) => sum + s.wordCount, 0)
@@ -165,22 +246,39 @@ export const SidebarTree: React.FC = () => {
       </div>
 
       {/* Scrollable Manuscript Tree & Lore Summary */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '0.6rem 0.5rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.2rem 0.4rem 0.4rem' }}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0.6rem 0.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.2rem 0.4rem 0.4rem', gap: 6 }}>
           <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--color-ink-muted)' }}>
             Manuscript
           </span>
-          <button
-            type="button"
-            onClick={async () => {
-              const title = await studioDialog.prompt('New Volume', 'Volume title', `Volume ${order.volumes.length + 1}`)
-              if (title) void createVolume(title)
-            }}
-            style={{ background: 'none', border: 'none', color: 'var(--color-ink-muted)', cursor: 'pointer', padding: 2 }}
-            title="New Volume"
-          >
-            <Plus size={13} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            {lastOrderUndo && (
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ fontSize: 10, padding: '1px 6px', minHeight: 22, color: 'var(--color-cinnabar)' }}
+                onClick={async () => {
+                  await saveOrder(lastOrderUndo.prev)
+                  setLastOrderUndo(null)
+                  studioDialog.notify('Undo Move', 'Restored previous scene order.', 'success')
+                }}
+                title={`Undo moving "${lastOrderUndo.label}"`}
+              >
+                Undo
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={async () => {
+                const title = await studioDialog.prompt('New Volume', 'Volume title', `Volume ${order.volumes.length + 1}`)
+                if (title) void createVolume(title)
+              }}
+              style={{ background: 'none', border: 'none', color: 'var(--color-ink-muted)', cursor: 'pointer', padding: 4 }}
+              title="New Volume"
+            >
+              <Plus size={13} />
+            </button>
+          </div>
         </div>
 
         {order.volumes.map((vol) => {
@@ -224,17 +322,43 @@ export const SidebarTree: React.FC = () => {
                   {vol.chapters.map((ch) => {
                     const cCollapsed = collapsedChs[ch.id]
                     const chWords = ch.scenes.reduce((sum, p) => sum + (sceneMap.get(p)?.wordCount || 0), 0)
+                    const isChapterDrop = dropTarget?.volId === vol.id && dropTarget?.chId === ch.id && dropTarget?.pos === 'inside'
                     return (
                       <div key={ch.id} style={{ marginBottom: 4 }}>
                         <div
+                          onDragOver={(e) => {
+                            if (!draggingScene) return
+                            e.preventDefault()
+                            setDropTarget({ volId: vol.id, chId: ch.id, pos: 'inside' })
+                            if (cCollapsed && expandTimerRef.current === null) {
+                              expandTimerRef.current = window.setTimeout(() => {
+                                setCollapsedChs((s) => ({ ...s, [ch.id]: false }))
+                                expandTimerRef.current = null
+                              }, 500)
+                            }
+                          }}
+                          onDragLeave={() => {
+                            clearExpandTimer()
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault()
+                            clearExpandTimer()
+                            const path = draggingScene || e.dataTransfer.getData('text/plain')
+                            if (path) void moveSceneInOrder(path, vol.id, ch.id, undefined, 'inside')
+                            setDraggingScene(null)
+                            setDropTarget(null)
+                          }}
                           style={{
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            padding: '0.24rem 0.35rem',
+                            padding: '0.28rem 0.35rem',
+                            borderRadius: 5,
                             cursor: 'pointer',
                             fontSize: 11.5,
-                            color: 'var(--color-ink-muted)',
+                            color: isChapterDrop ? 'var(--color-cinnabar)' : 'var(--color-ink-muted)',
+                            background: isChapterDrop ? 'rgba(220,76,46,0.12)' : 'transparent',
+                            outline: isChapterDrop ? '1px dashed var(--color-cinnabar)' : 'none',
                           }}
                           onClick={() => setCollapsedChs((s) => ({ ...s, [ch.id]: !s[ch.id] }))}
                         >
@@ -265,58 +389,96 @@ export const SidebarTree: React.FC = () => {
                               const sc = sceneMap.get(sPath)
                               if (!sc) return null
                               const active = activeTabPath === sc.path && activeView === 'editor'
+                              const showBefore = dropTarget?.scenePath === sc.path && dropTarget?.pos === 'before'
+                              const showAfter = dropTarget?.scenePath === sc.path && dropTarget?.pos === 'after'
+                              const isDragging = draggingScene === sc.path
                               return (
-                                <div
-                                  key={sc.path}
-                                  onClick={(e) => openFileInTab('scene', sc.path, sc.frontmatter.title, e.ctrlKey || e.metaKey)}
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'space-between',
-                                    padding: '0.28rem 0.45rem',
-                                    borderRadius: 5,
-                                    cursor: 'pointer',
-                                    fontSize: 12,
-                                    background: active ? 'rgba(220,76,46,0.14)' : 'transparent',
-                                    color: active ? 'var(--color-ink)' : 'var(--color-ink-muted)',
-                                    borderLeft: active ? '2px solid var(--color-cinnabar)' : '2px solid transparent',
-                                  }}
-                                >
-                                  <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                                    <span
-                                      style={{
-                                        width: 6,
-                                        height: 6,
-                                        borderRadius: '50%',
-                                        background: STATUS_COLOR[sc.frontmatter.status] || '#6e6e78',
-                                        flexShrink: 0,
-                                      }}
-                                      title={sc.frontmatter.status}
-                                    />
-                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                      {sc.frontmatter.title}
+                                <React.Fragment key={sc.path}>
+                                  {showBefore && <div className="dnd-drop-line" />}
+                                  <div
+                                    draggable
+                                    onDragStart={(e) => {
+                                      e.dataTransfer.setData('text/plain', sc.path)
+                                      e.dataTransfer.effectAllowed = 'move'
+                                      setDraggingScene(sc.path)
+                                    }}
+                                    onDragEnd={() => {
+                                      clearExpandTimer()
+                                      setDraggingScene(null)
+                                      setDropTarget(null)
+                                    }}
+                                    onDragOver={(e) => {
+                                      if (!draggingScene || draggingScene === sc.path) return
+                                      e.preventDefault()
+                                      const rect = e.currentTarget.getBoundingClientRect()
+                                      const pos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+                                      setDropTarget({ volId: vol.id, chId: ch.id, scenePath: sc.path, pos })
+                                    }}
+                                    onDrop={(e) => {
+                                      e.preventDefault()
+                                      e.stopPropagation()
+                                      clearExpandTimer()
+                                      const path = draggingScene || e.dataTransfer.getData('text/plain')
+                                      const pos = dropTarget?.scenePath === sc.path ? dropTarget.pos : 'after'
+                                      if (path && path !== sc.path) void moveSceneInOrder(path, vol.id, ch.id, sc.path, pos)
+                                      setDraggingScene(null)
+                                      setDropTarget(null)
+                                    }}
+                                    onClick={(e) => openFileInTab('scene', sc.path, sc.frontmatter.title, e.ctrlKey || e.metaKey)}
+                                    title={`${sc.frontmatter.title} — Drag to reorder or press Alt+Up / Alt+Down`}
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'space-between',
+                                      padding: '0.32rem 0.45rem',
+                                      minHeight: 28,
+                                      borderRadius: 5,
+                                      cursor: isDragging ? 'grabbing' : 'pointer',
+                                      fontSize: 12,
+                                      userSelect: draggingScene ? 'none' : undefined,
+                                      opacity: isDragging ? 0.45 : 1,
+                                      background: active ? 'rgba(220,76,46,0.14)' : 'transparent',
+                                      color: active ? 'var(--color-ink)' : 'var(--color-ink-muted)',
+                                      borderLeft: active ? '2px solid var(--color-cinnabar)' : '2px solid transparent',
+                                    }}
+                                  >
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                                      <span
+                                        style={{
+                                          width: 6,
+                                          height: 6,
+                                          borderRadius: '50%',
+                                          background: STATUS_COLOR[sc.frontmatter.status] || '#6e6e78',
+                                          flexShrink: 0,
+                                        }}
+                                        title={sc.frontmatter.status}
+                                      />
+                                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {sc.frontmatter.title}
+                                      </span>
                                     </span>
-                                  </span>
-                                  <span style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                                    <span style={{ fontSize: 10, opacity: 0.6 }}>{sc.wordCount}</span>
-                                    <button
-                                      type="button"
-                                      onClick={async (e) => {
-                                        e.stopPropagation()
-                                        const ok = await studioDialog.confirm(
-                                          'Delete Scene',
-                                          `Delete scene "${sc.frontmatter.title}"? This removes the Markdown file from disk.`,
-                                          { confirmText: 'Delete', destructive: true },
-                                        )
-                                        if (ok) void deleteScene(sc.path)
-                                      }}
-                                      style={{ background: 'none', border: 'none', color: 'var(--color-ink-muted)', cursor: 'pointer', opacity: 0.5, padding: 1 }}
-                                      title="Delete scene"
-                                    >
-                                      <Trash2 size={10} />
-                                    </button>
-                                  </span>
-                                </div>
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                                      <span style={{ fontSize: 10, opacity: 0.6 }}>{sc.wordCount}</span>
+                                      <button
+                                        type="button"
+                                        onClick={async (e) => {
+                                          e.stopPropagation()
+                                          const ok = await studioDialog.confirm(
+                                            'Delete Scene',
+                                            `Delete scene "${sc.frontmatter.title}"? This removes the Markdown file from disk.`,
+                                            { confirmText: 'Delete', destructive: true },
+                                          )
+                                          if (ok) void deleteScene(sc.path)
+                                        }}
+                                        style={{ background: 'none', border: 'none', color: 'var(--color-ink-muted)', cursor: 'pointer', opacity: 0.5, padding: 2 }}
+                                        title="Delete scene"
+                                      >
+                                        <Trash2 size={10} />
+                                      </button>
+                                    </span>
+                                  </div>
+                                  {showAfter && <div className="dnd-drop-line" />}
+                                </React.Fragment>
                               )
                             })}
                           </div>

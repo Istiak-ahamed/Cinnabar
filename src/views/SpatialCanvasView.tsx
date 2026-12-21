@@ -12,7 +12,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { Plus, Save } from 'lucide-react'
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { studioDialog } from '../components/ui/useStudioDialog'
 import type { CanvasData } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
@@ -65,6 +65,16 @@ export const SpatialCanvasView: React.FC = () => {
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>(toFlowNodes(activeCanvas))
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(toFlowEdges(activeCanvas))
+  const [snapGridOn, setSnapGridOn] = useState(true)
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; nodeId: string; refPath?: string } | null>(null)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCtxMenu(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   useEffect(() => {
     setNodes(toFlowNodes(activeCanvas))
@@ -156,6 +166,15 @@ export const SpatialCanvasView: React.FC = () => {
           </span>
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
+          <button
+            type="button"
+            className={snapGridOn ? 'btn-cinnabar' : 'btn-ghost'}
+            style={{ fontSize: 11, minHeight: 28 }}
+            onClick={() => setSnapGridOn((v) => !v)}
+            title="Toggle 16px snap-to-grid"
+          >
+            Snap {snapGridOn ? 'ON' : 'OFF'}
+          </button>
           <button type="button" className="btn-ghost" onClick={() => void addNote()}>
             <Plus size={12} /> Sticky Note
           </button>
@@ -165,13 +184,19 @@ export const SpatialCanvasView: React.FC = () => {
         </div>
       </div>
 
-      <div style={{ flex: 1, minHeight: 0 }}>
+      <div style={{ flex: 1, minHeight: 0, position: 'relative' }} onClick={() => setCtxMenu(null)}>
         <ReactFlow
           nodes={nodes}
           edges={edges}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
+          snapToGrid={snapGridOn}
+          snapGrid={[16, 16]}
+          onNodeContextMenu={(e, node) => {
+            e.preventDefault()
+            setCtxMenu({ x: e.clientX, y: e.clientY, nodeId: node.id, refPath: node.data?.refPath as string | undefined })
+          }}
           onNodeDoubleClick={(_, node) => {
             const refPath = node.data?.refPath as string | undefined
             if (!refPath) return
@@ -188,6 +213,69 @@ export const SpatialCanvasView: React.FC = () => {
           <MiniMap />
           <Controls />
         </ReactFlow>
+
+        {ctxMenu && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'fixed',
+              left: ctxMenu.x,
+              top: ctxMenu.y,
+              zIndex: 1200,
+              minWidth: 165,
+              background: 'var(--color-surface)',
+              border: '1px solid var(--color-border)',
+              borderRadius: 8,
+              padding: 4,
+              boxShadow: '0 14px 36px rgba(0,0,0,0.55)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 2,
+            }}
+          >
+            {ctxMenu.refPath && (
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ justifyContent: 'flex-start', border: 'none', fontSize: 11.5 }}
+                onClick={() => {
+                  if (ctxMenu.refPath!.startsWith('manuscript/')) {
+                    openFileInTab('scene', ctxMenu.refPath!, ctxMenu.refPath!)
+                  } else if (ctxMenu.refPath!.startsWith('bible/')) {
+                    setActiveLore(ctxMenu.refPath!, true)
+                    setActiveView('bible')
+                  }
+                  setCtxMenu(null)
+                }}
+              >
+                Open Linked Card
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn-ghost"
+              style={{ justifyContent: 'flex-start', border: 'none', fontSize: 11.5 }}
+              onClick={() => {
+                setEdges((eds) => eds.filter((e) => e.source !== ctxMenu.nodeId && e.target !== ctxMenu.nodeId))
+                setCtxMenu(null)
+              }}
+            >
+              Disconnect Wires
+            </button>
+            <button
+              type="button"
+              className="btn-ghost"
+              style={{ justifyContent: 'flex-start', border: 'none', fontSize: 11.5, color: 'var(--color-crimson)' }}
+              onClick={() => {
+                setNodes((ns) => ns.filter((n) => n.id !== ctxMenu.nodeId))
+                setEdges((eds) => eds.filter((e) => e.source !== ctxMenu.nodeId && e.target !== ctxMenu.nodeId))
+                setCtxMenu(null)
+              }}
+            >
+              Delete Node
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )

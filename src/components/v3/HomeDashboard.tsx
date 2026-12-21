@@ -1,11 +1,20 @@
-import { BookOpen, FolderOpen, Plus, Sparkles } from 'lucide-react'
-import React, { useState } from 'react'
-import { getRecentVaults, pickVaultFolder } from '../../lib/storage'
+import { BookOpen, Copy, FolderOpen, Plus, RotateCcw, Sparkles } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { getRecentVaults, isTauriRuntime, pickVaultFolder } from '../../lib/storage'
 import { THEME_PRESETS } from '../../lib/theme'
 import { GENRE_PRESETS, PROJECT_FORMATS, type ProjectFormatMode } from '../../lib/v3/workspaces'
 import { GenreSelector } from '../ui/GenreSelector'
+import { studioDialog } from '../ui/useStudioDialog'
 import { useVaultStore } from '../../store/useVaultStore'
 import { useOnboarding } from '../onboarding/useOnboarding'
+
+interface AppDataPaths {
+  activeVault: string | null
+  appDataDir: string
+  appConfigDir: string
+  localDataDir: string
+  demoSandboxDir: string
+}
 
 interface HomeDashboardProps {
   onEnterStudio: () => void
@@ -28,9 +37,71 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onEnterStudio }) =
   const runtimeMode = useVaultStore((s) => s.runtimeMode)
   const startTour = useOnboarding((s) => s.startTour)
   const project = useVaultStore((s) => s.project)
+  const vaultPath = useVaultStore((s) => s.vaultPath)
 
   const [section, setSection] = useState<'home' | 'new' | 'templates' | 'settings'>('home')
   const [settingsTab, setSettingsTab] = useState<'themes' | 'startup' | 'editor' | 'backups' | 'credits'>('themes')
+  const [appPaths, setAppPaths] = useState<AppDataPaths | null>(null)
+
+  useEffect(() => {
+    if (section !== 'settings' || settingsTab !== 'backups') return
+    if (isTauriRuntime()) {
+      void import('@tauri-apps/api/core')
+        .then(({ invoke }) => invoke<AppDataPaths>('get_app_paths'))
+        .then((res) => setAppPaths(res))
+        .catch(() => setAppPaths(null))
+    } else {
+      setAppPaths({
+        activeVault: vaultPath || '(Browser Sandbox — IndexedDB)',
+        appDataDir: '%APPDATA%\\com.cinnabar.studio',
+        appConfigDir: '%APPDATA%\\com.cinnabar.studio',
+        localDataDir: '%LOCALAPPDATA%\\com.cinnabar.studio',
+        demoSandboxDir: '%LOCALAPPDATA%\\com.cinnabar.studio\\demo-sandbox',
+      })
+    }
+  }, [section, settingsTab, vaultPath])
+
+  const copyPath = async (label: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      studioDialog.notify('Copied path', `${label}: ${value}`, 'success')
+    } catch {
+      studioDialog.notify('Copy failed', value, 'warning')
+    }
+  }
+
+  const openFolder = async (value: string) => {
+    if (!isTauriRuntime()) {
+      studioDialog.notify('Desktop only', 'Open Folder requires the installed desktop app.', 'info')
+      return
+    }
+    try {
+      const { invoke } = await import('@tauri-apps/api/core')
+      await invoke('open_path_in_explorer', { path: value })
+    } catch (e) {
+      studioDialog.notify('Could not open folder', String(e), 'error')
+    }
+  }
+
+  const handleFactoryReset = async () => {
+    const ok = await studioDialog.confirm(
+      'Factory Reset App Data',
+      'Clear Cinnabar Studio app settings, recent project list, cache, and demo sandbox data? Your actual novel folders on disk will NOT be deleted.',
+      { confirmText: 'Reset App Data', destructive: true },
+    )
+    if (!ok) return
+    try {
+      if (isTauriRuntime()) {
+        const { invoke } = await import('@tauri-apps/api/core')
+        await invoke('factory_reset_app_data')
+      }
+      window.localStorage.clear()
+      studioDialog.notify('App data reset', 'Preferences, recents, and cache cleared. Reloading…', 'success')
+      setTimeout(() => window.location.reload(), 650)
+    } catch (e) {
+      studioDialog.notify('Reset failed', String(e), 'error')
+    }
+  }
   const [startupMode, setStartupMode] = useState<'home' | 'last'>(() =>
     typeof window !== 'undefined' && window.localStorage.getItem('cinnabar:startupBehavior') === 'last' ? 'last' : 'home',
   )
@@ -115,11 +186,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onEnterStudio }) =
         <div style={{ maxWidth: 960, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           {section === 'home' && (
             <>
-              <div>
-                <h1 style={{ margin: 0, fontSize: 30, fontFamily: 'var(--font-serif)' }}>Welcome to Cinnabar Studio</h1>
-                <p style={{ margin: '0.3rem 0 0', fontSize: 13.5, color: 'var(--color-ink-muted)' }}>
-                  Local-first, offline-first writing &amp; worldbuilding. Zero cloud, zero telemetry, zero AI.
-                </p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <img src="/cinnabar-mark.png" alt="Cinnabar Studio" width={42} height={42} style={{ width: 42, height: 42, objectFit: 'contain', flexShrink: 0 }} />
+                <div>
+                  <h1 style={{ margin: 0, fontSize: 30, fontFamily: 'var(--font-serif)' }}>Welcome to Cinnabar Studio</h1>
+                  <p style={{ margin: '0.3rem 0 0', fontSize: 13.5, color: 'var(--color-ink-muted)' }}>
+                    Local-first, offline-first writing &amp; worldbuilding. Zero cloud, zero telemetry, zero AI.
+                  </p>
+                </div>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.9rem' }}>
@@ -254,7 +328,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onEnterStudio }) =
                     { id: 'themes', label: 'Appearance & Themes' },
                     { id: 'startup', label: 'Startup & General' },
                     { id: 'editor', label: 'Editor & Craft' },
-                    { id: 'backups', label: 'Backups & Safety' },
+                    { id: 'backups', label: 'Backups & Vault' },
                     { id: 'credits', label: 'About & Credits' },
                   ] as const).map((tab) => (
                     <button
@@ -339,8 +413,47 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onEnterStudio }) =
               )}
 
               {settingsTab === 'backups' && (
-                <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1.1rem', fontSize: 13, color: 'var(--color-ink-muted)', maxWidth: 520 }}>
-                  All novel data is stored as plain `.md` and `.json` files in your vault folder. Use **Export &amp; Git** to generate timestamped `.cinnabar-backup.zip` archives or local Git backup commits.
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: 680 }}>
+                  <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1.1rem', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <strong style={{ fontSize: 14 }}>Data &amp; Storage Paths</strong>
+                      <span style={{ fontSize: 10.5, color: 'var(--color-jade)', fontWeight: 600 }}>Your novel folders are never deleted on uninstall</span>
+                    </div>
+                    {([
+                      { label: 'Active Novel Vault', value: appPaths?.activeVault || vaultPath || '(No vault opened yet)', note: 'Plain .md + .json files you own forever' },
+                      { label: 'App Preferences & Recents', value: appPaths?.appDataDir || '%APPDATA%\\com.cinnabar.studio', note: 'Themes, workspaces & recent vault list' },
+                      { label: 'WebView2 Cache & Local Data', value: appPaths?.localDataDir || '%LOCALAPPDATA%\\com.cinnabar.studio', note: 'Runtime cache & IndexedDB state' },
+                      { label: 'Temporary Demo Sandbox', value: appPaths?.demoSandboxDir || '%LOCALAPPDATA%\\com.cinnabar.studio\\demo-sandbox', note: 'Isolated guided tour sandbox' },
+                    ]).map((row) => (
+                      <div key={row.label} style={{ padding: '0.65rem 0.75rem', borderRadius: 8, background: 'var(--color-background)', border: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                          <strong style={{ fontSize: 12 }}>{row.label}</strong>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button type="button" className="btn-ghost" style={{ fontSize: 11, padding: '3px 8px', minHeight: 28 }} onClick={() => void copyPath(row.label, row.value)} title="Copy path to clipboard">
+                              <Copy size={11} /> Copy Path
+                            </button>
+                            <button type="button" className="btn-ghost" style={{ fontSize: 11, padding: '3px 8px', minHeight: 28 }} onClick={() => void openFolder(row.value)} title="Open folder in file explorer">
+                              <FolderOpen size={11} /> Open Folder
+                            </button>
+                          </div>
+                        </div>
+                        <code style={{ fontSize: 11, color: 'var(--color-cinnabar)', wordBreak: 'break-all' }}>{row.value}</code>
+                        <span style={{ fontSize: 11, color: 'var(--color-ink-muted)' }}>{row.note}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 10, padding: '1.1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                    <div style={{ maxWidth: 420 }}>
+                      <strong style={{ fontSize: 13.5, display: 'block' }}>Factory Reset App Data</strong>
+                      <span style={{ fontSize: 12, color: 'var(--color-ink-muted)' }}>
+                        Clears preferences, recents, WebView cache, and demo sandbox without uninstalling. Never touches your novel folders.
+                      </span>
+                    </div>
+                    <button type="button" className="btn-ghost" style={{ borderColor: 'var(--color-crimson)', color: 'var(--color-crimson)', minHeight: 32 }} onClick={() => void handleFactoryReset()}>
+                      <RotateCcw size={12} /> Factory Reset App Data
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -351,7 +464,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onEnterStudio }) =
                   </div>
                   <h3 style={{ margin: 0, fontSize: 20 }}>Istiak Ahamed</h3>
                   <p style={{ margin: 0, fontSize: 13, color: 'var(--color-ink-muted)', lineHeight: 1.6 }}>
-                    Creator &amp; lead developer of <strong>Cinnabar Studio v3.2.1</strong> — a local-first, offline-first novel writing and worldbuilding studio built with Tauri v2, Rust, React 19, and CodeMirror 6.
+                    Creator &amp; lead developer of <strong>Cinnabar Studio v3.2.2</strong> — a local-first, offline-first novel writing and worldbuilding studio built with Tauri v2, Rust, React 19, and CodeMirror 6.
                   </p>
                   <a
                     href="https://istiakahamed.com"

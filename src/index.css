@@ -336,3 +336,57 @@ body,
   background: rgba(220, 76, 46, 0.18);
   color: var(--color-ink);
 }
+
+/* Phase 13: Themed Scrollbars, DnD Drop Lines & Handle Highlights */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--color-ink-muted);
+}
+
+.dnd-drop-line {
+  position: relative;
+  height: 2px;
+  background: var(--color-cinnabar);
+  border-radius: 2px;
+  margin: 2px 4px;
+  pointer-events: none;
+}
+
+.dnd-drop-line::before {
+  content: '';
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-cinnabar);
+}
+
+.react-flow__handle {
+  transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.react-flow__handle:hover {
+  background-color: var(--color-cinnabar) !important;
+  box-shadow: 0 0 0 4px rgba(220, 76, 46, 0.35);
+  transform: scale(1.25);
+}

@@ -117,7 +117,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
           title="Return to Home Dashboard"
           style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-ink)', fontWeight: 700, padding: '0 8px 0 2px', fontSize: 11.5 }}
         >
-          <span style={{ width: 9, height: 9, borderRadius: '50%', background: 'var(--color-cinnabar)' }} />
+          <img src="/cinnabar-mark.png" alt="Cinnabar" width={16} height={16} style={{ width: 16, height: 16, objectFit: 'contain' }} />
           Cinnabar
         </button>
 

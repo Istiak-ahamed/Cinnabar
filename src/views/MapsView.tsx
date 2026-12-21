@@ -1,5 +1,5 @@
 import { Download, MapPin, Plus, Ruler, Trash2, Upload } from 'lucide-react'
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { studioDialog } from '../components/ui/useStudioDialog'
 import { saveExportBlob } from '../lib/storage'
 import type { MapData, MapPin as MapPinType } from '../lib/types'
@@ -20,6 +20,62 @@ export const MapsView: React.FC = () => {
   const [dropMode, setDropMode] = useState(false)
   const [gridMode, setGridMode] = useState<'none' | 'square' | 'hex'>('none')
   const [gridOpacity, setGridOpacity] = useState(0.28)
+  const [dragPin, setDragPin] = useState<{ id: string; x: number; y: number } | null>(null)
+  const mapContainerRef = useRef<HTMLDivElement | null>(null)
+  const suppressClickRef = useRef(false)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDragPin(null)
+        setDropMode(false)
+        setRulerMode(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const startPinDrag = (pin: MapPinType, e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || !activeMap || !mapContainerRef.current) return
+    e.stopPropagation()
+    const startX = e.clientX
+    const startY = e.clientY
+    let moved = false
+    let latestX = pin.x
+    let latestY = pin.y
+
+    const onMove = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return
+      moved = true
+      suppressClickRef.current = true
+      const rect = mapContainerRef.current?.getBoundingClientRect()
+      if (!rect) return
+      latestX = Math.max(0, Math.min(100, Math.round(((ev.clientX - rect.left) / rect.width) * 1000) / 10))
+      latestY = Math.max(0, Math.min(100, Math.round(((ev.clientY - rect.top) / rect.height) * 1000) / 10))
+      setDragPin({ id: pin.id, x: latestX, y: latestY })
+    }
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      if (moved) {
+        const updatedPin = { ...pin, x: latestX, y: latestY }
+        void saveMap({
+          ...activeMap,
+          pins: activeMap.pins.map((p) => (p.id === pin.id ? updatedPin : p)),
+        })
+        setSelectedPin(updatedPin)
+        setDragPin(null)
+        window.setTimeout(() => {
+          suppressClickRef.current = false
+        }, 50)
+      }
+    }
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
 
   if (!activeMap) {
     return (
@@ -173,7 +229,11 @@ export const MapsView: React.FC = () => {
         {/* Map Canvas */}
         <div style={{ flex: 1, padding: '1rem', overflow: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--color-background)' }}>
           <div
-            onClick={(e) => void handleMapClick(e)}
+            ref={mapContainerRef}
+            onClick={(e) => {
+              if (suppressClickRef.current) return
+              void handleMapClick(e)
+            }}
             style={{
               position: 'relative',
               width: '100%',
@@ -181,7 +241,8 @@ export const MapsView: React.FC = () => {
               borderRadius: 10,
               overflow: 'hidden',
               border: '1px solid var(--color-border)',
-              cursor: dropMode || rulerMode ? 'crosshair' : 'default',
+              cursor: dropMode || rulerMode ? 'crosshair' : dragPin ? 'grabbing' : 'default',
+              userSelect: dragPin ? 'none' : undefined,
             }}
           >
             <img src={activeMap.imagePath} alt={activeMap.name} style={{ width: '100%', display: 'block', userSelect: 'none' }} />
@@ -226,26 +287,33 @@ export const MapsView: React.FC = () => {
             {/* Pins */}
             {activeMap.pins
               .filter((p) => visibleLayerIds.has(p.layerId))
-              .map((pin) => (
+              .map((pin) => {
+                const live = dragPin?.id === pin.id ? dragPin : pin
+                const isMoving = dragPin?.id === pin.id
+                return (
                 <button
                   key={pin.id}
                   type="button"
+                  onPointerDown={(e) => startPinDrag(pin, e)}
                   onClick={(e) => {
                     e.stopPropagation()
+                    if (suppressClickRef.current) return
                     setSelectedPin(pin)
                   }}
+                  title={`${pin.label} — Click to inspect · Drag to reposition`}
                   style={{
                     position: 'absolute',
-                    left: `${pin.x}%`,
-                    top: `${pin.y}%`,
-                    transform: 'translate(-50%, -100%)',
+                    left: `${live.x}%`,
+                    top: `${live.y}%`,
+                    transform: isMoving ? 'translate(-50%, -100%) scale(1.12)' : 'translate(-50%, -100%)',
                     background: 'transparent',
                     border: 'none',
-                    cursor: 'pointer',
+                    cursor: isMoving ? 'grabbing' : 'grab',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     padding: 0,
+                    zIndex: isMoving ? 30 : 10,
                   }}
                 >
                   <span style={{ background: 'rgba(13,13,15,0.88)', color: '#e8e8ea', fontSize: 11, fontWeight: 600, padding: '2px 7px', borderRadius: 4, border: `1px solid ${pin.color}`, whiteSpace: 'nowrap', marginBottom: 2 }}>
@@ -253,7 +321,7 @@ export const MapsView: React.FC = () => {
                   </span>
                   <span style={{ width: 12, height: 12, borderRadius: '50%', background: pin.color, border: '2px solid #fff', boxShadow: '0 2px 6px rgba(0,0,0,0.6)' }} />
                 </button>
-              ))}
+              )})}
           </div>
         </div>
 

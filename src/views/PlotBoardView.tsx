@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react'
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { studioDialog } from '../components/ui/useStudioDialog'
 import type { BoardNode } from '../lib/types'
 import { useVaultStore } from '../store/useVaultStore'
@@ -20,6 +20,19 @@ export const PlotBoardView: React.FC = () => {
 
   const [mode, setMode] = useState<'kanban' | 'grid'>('kanban')
   const [newTitle, setNewTitle] = useState('')
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [overCol, setOverCol] = useState<BoardNode['status'] | null>(null)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && draggingId) {
+        setDraggingId(null)
+        setOverCol(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [draggingId])
 
   const columns: Array<{ id: BoardNode['status']; label: string; color: string }> = [
     { id: 'todo', label: 'Planned / Todo', color: '#9a9aa2' },
@@ -120,24 +133,36 @@ export const PlotBoardView: React.FC = () => {
       </div>
 
       {mode === 'kanban' ? (
-        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', overflow: 'hidden' }}>
+        <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', overflow: 'hidden', userSelect: draggingId ? 'none' : undefined }}>
           {columns.map((col) => {
             const items = board.nodes.filter((n) => n.status === col.id)
+            const isOver = overCol === col.id
             return (
               <div
                 key={col.id}
-                onDragOver={(e) => e.preventDefault()}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setOverCol(col.id)
+                }}
+                onDragLeave={() => {
+                  if (overCol === col.id) setOverCol(null)
+                }}
                 onDrop={(e) => {
-                  const id = e.dataTransfer.getData('text/plain')
+                  e.preventDefault()
+                  const id = draggingId || e.dataTransfer.getData('text/plain')
                   if (id) moveNode(id, col.id)
+                  setDraggingId(null)
+                  setOverCol(null)
                 }}
                 style={{
-                  background: 'var(--color-surface)',
-                  border: '1px solid var(--color-border)',
+                  background: isOver ? 'rgba(220,76,46,0.06)' : 'var(--color-surface)',
+                  border: isOver ? '1.5px dashed var(--color-cinnabar)' : '1px solid var(--color-border)',
                   borderRadius: 10,
                   display: 'flex',
                   flexDirection: 'column',
+                  minHeight: 0,
                   overflow: 'hidden',
+                  transition: 'border-color 0.15s ease, background 0.15s ease',
                 }}
               >
                 <div style={{ padding: '0.7rem 0.9rem', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -147,19 +172,49 @@ export const PlotBoardView: React.FC = () => {
                   </span>
                   <span style={{ fontSize: 11, color: 'var(--color-ink-muted)' }}>{items.length}</span>
                 </div>
-                <div style={{ flex: 1, overflowY: 'auto', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {items.map((node) => (
+                <div style={{ flex: 1, minHeight: 120, overflowY: 'auto', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {items.length === 0 && (
+                    <div
+                      style={{
+                        minHeight: 120,
+                        border: `1.5px dashed ${isOver ? 'var(--color-cinnabar)' : 'var(--color-border)'}`,
+                        borderRadius: 8,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 11.5,
+                        color: isOver ? 'var(--color-cinnabar)' : 'var(--color-ink-muted)',
+                      }}
+                    >
+                      Drop beat card here
+                    </div>
+                  )}
+                  {items.map((node) => {
+                    const isDragged = draggingId === node.id
+                    return (
                     <div
                       key={node.id}
                       draggable
-                      onDragStart={(e) => e.dataTransfer.setData('text/plain', node.id)}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData('text/plain', node.id)
+                        e.dataTransfer.effectAllowed = 'move'
+                        setDraggingId(node.id)
+                      }}
+                      onDragEnd={() => {
+                        setDraggingId(null)
+                        setOverCol(null)
+                      }}
                       style={{
                         background: 'var(--color-background)',
-                        border: '1px solid var(--color-border)',
+                        border: `1px solid ${isDragged ? 'var(--color-cinnabar)' : 'var(--color-border)'}`,
                         borderRadius: 8,
                         padding: '0.7rem 0.8rem',
-                        cursor: 'grab',
+                        cursor: isDragged ? 'grabbing' : 'grab',
                         fontSize: 12.5,
+                        opacity: isDragged ? 0.55 : 1,
+                        transform: isDragged ? 'scale(0.98)' : undefined,
+                        boxShadow: isDragged ? '0 10px 24px rgba(0,0,0,0.4)' : undefined,
+                        transition: 'transform 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease',
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, marginBottom: 4 }}>
@@ -187,7 +242,7 @@ export const PlotBoardView: React.FC = () => {
                         </button>
                       )}
                     </div>
-                  ))}
+                  )})}
                 </div>
               </div>
             )

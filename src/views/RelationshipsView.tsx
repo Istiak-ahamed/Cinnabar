@@ -1,7 +1,7 @@
-import { Background, Controls, MiniMap, ReactFlow, type Connection, type Edge, type Node } from '@xyflow/react'
+import { Background, Controls, MiniMap, ReactFlow, useNodesState, type Connection, type Edge, type Node } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { Download, Plus, Trash2 } from 'lucide-react'
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { BloodlineTreeView } from '../components/BloodlineTreeView'
 import { studioDialog } from '../components/ui/useStudioDialog'
 import { saveExportBlob } from '../lib/storage'
@@ -24,6 +24,8 @@ export const RelationshipsView: React.FC = () => {
   const loreCards = useVaultStore((s) => s.loreCards)
   const relationships = useVaultStore((s) => s.relationships)
   const saveRelationships = useVaultStore((s) => s.saveRelationships)
+  const setActiveLore = useVaultStore((s) => s.setActiveLore)
+  const setActiveView = useVaultStore((s) => s.setActiveView)
 
   const [kind, setKind] = useState<RelationKind>('rival')
   const [label, setLabel] = useState('')
@@ -31,6 +33,16 @@ export const RelationshipsView: React.FC = () => {
   const [extraNodes, setExtraNodes] = useState<string[]>([])
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [subTab, setSubTab] = useState<'web' | 'tree'>('web')
+  const [snapGridOn, setSnapGridOn] = useState(true)
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCtxMenu(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const visibleEdges = useMemo(
     () => relationships.edges.filter((e) => (arcFilter === 'all' ? true : (e.arc || 'all') === arcFilter)),
@@ -49,7 +61,7 @@ export const RelationshipsView: React.FC = () => {
     return [...s]
   }, [visibleEdges, extraNodes, loreCards])
 
-  const nodes: Node[] = useMemo(() => {
+  const computedNodes: Node[] = useMemo(() => {
     const radius = 210
     return nodePaths.map((path, i) => {
       const card = loreCards.find((c) => c.path === path)
@@ -67,10 +79,23 @@ export const RelationshipsView: React.FC = () => {
           padding: '8px 16px',
           fontSize: 12.5,
           fontWeight: 600,
+          userSelect: 'none' as const,
         },
       }
     })
   }, [nodePaths, loreCards])
+
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>(computedNodes)
+
+  useEffect(() => {
+    setNodes((prev) => {
+      const prevMap = new Map(prev.map((n) => [n.id, n.position]))
+      return computedNodes.map((n) => ({
+        ...n,
+        position: prevMap.get(n.id) ?? n.position,
+      }))
+    })
+  }, [computedNodes, setNodes])
 
   const edges: Edge[] = useMemo(
     () =>
@@ -115,6 +140,15 @@ export const RelationshipsView: React.FC = () => {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <button
+            type="button"
+            className={snapGridOn ? 'btn-cinnabar' : 'btn-ghost'}
+            style={{ fontSize: 11, minHeight: 28 }}
+            onClick={() => setSnapGridOn((v) => !v)}
+            title="Toggle 16px snap-to-grid"
+          >
+            Snap {snapGridOn ? 'ON' : 'OFF'}
+          </button>
           <button
             type="button"
             className="btn-ghost"
@@ -188,12 +222,19 @@ export const RelationshipsView: React.FC = () => {
           })}
         </aside>
 
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: 1, position: 'relative' }} onClick={() => setCtxMenu(null)}>
           <ReactFlow
             nodes={nodes}
             edges={edges}
+            onNodesChange={onNodesChange}
             onConnect={(c) => void onConnect(c)}
             onEdgeClick={(_, edge) => setSelectedEdgeId(edge.id)}
+            onNodeContextMenu={(e, node) => {
+              e.preventDefault()
+              setCtxMenu({ x: e.clientX, y: e.clientY, nodeId: node.id })
+            }}
+            snapToGrid={snapGridOn}
+            snapGrid={[16, 16]}
             fitView
           >
             <Background color="#2a2a2f" gap={28} />
@@ -204,6 +245,67 @@ export const RelationshipsView: React.FC = () => {
             />
             <Controls />
           </ReactFlow>
+
+          {ctxMenu && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'fixed',
+                left: ctxMenu.x,
+                top: ctxMenu.y,
+                zIndex: 1200,
+                minWidth: 170,
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 8,
+                padding: 4,
+                boxShadow: '0 14px 36px rgba(0,0,0,0.55)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 2,
+              }}
+            >
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ justifyContent: 'flex-start', border: 'none', fontSize: 11.5 }}
+                onClick={() => {
+                  setActiveLore(ctxMenu.nodeId, true)
+                  setActiveView('bible')
+                  setCtxMenu(null)
+                }}
+              >
+                Open Lore Card
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ justifyContent: 'flex-start', border: 'none', fontSize: 11.5 }}
+                onClick={() => {
+                  void saveRelationships(
+                    relationships.edges.filter((ed) => ed.source !== ctxMenu.nodeId && ed.target !== ctxMenu.nodeId),
+                  )
+                  setCtxMenu(null)
+                }}
+              >
+                Disconnect Wires
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ justifyContent: 'flex-start', border: 'none', fontSize: 11.5, color: 'var(--color-crimson)' }}
+                onClick={() => {
+                  setExtraNodes((prev) => prev.filter((p) => p !== ctxMenu.nodeId))
+                  void saveRelationships(
+                    relationships.edges.filter((ed) => ed.source !== ctxMenu.nodeId && ed.target !== ctxMenu.nodeId),
+                  )
+                  setCtxMenu(null)
+                }}
+              >
+                Remove Node
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Active Edges Inspector */}

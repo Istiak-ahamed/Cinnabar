@@ -33,6 +33,16 @@ Frontend/
 .env
 .env.*
 
+# Local agent / prompt / scratch planning docs (kept locally, not tracked)
+.opencode/
+.claude/
+.cursor/
+AGENTS.md
+CLAUDE.md
+docs/Prompts/
+docs/CINNABAR_*REPORT.md
+docs/cinnabar_studio_*
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

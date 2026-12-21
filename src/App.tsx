@@ -11,6 +11,7 @@ import { BottomDockPanel } from './components/v3/BottomDockPanel'
 import { HomeDashboard } from './components/v3/HomeDashboard'
 import { TopMenuBar } from './components/v3/TopMenuBar'
 import { StudioDialogHost, studioDialog } from './components/ui/useStudioDialog'
+import { checkForUpdates } from './lib/updater'
 import { loadCustomWorkspaces, saveCustomWorkspaces, type WorkspacePreset } from './lib/v3/workspaces'
 import { RightDrawer } from './components/RightDrawer'
 import { SidebarTree } from './components/SidebarTree'
@@ -111,6 +112,7 @@ export function App() {
 
   useEffect(() => {
     void initApp()
+    void checkForUpdates(true)
   }, [initApp])
 
   // Global keyboard shortcuts (Obsidian-style)

@@ -2,6 +2,7 @@ import { Minus, Search, Square, X } from 'lucide-react'
 import React, { useState } from 'react'
 import { isTauriRuntime, pickVaultFolder } from '../../lib/storage'
 import { THEME_PRESETS } from '../../lib/theme'
+import { checkForUpdates } from '../../lib/updater'
 import { BUILTIN_WORKSPACES, type WorkspacePreset } from '../../lib/v3/workspaces'
 import { useVaultStore } from '../../store/useVaultStore'
 import { useOnboarding } from '../onboarding/useOnboarding'
@@ -85,6 +86,7 @@ export const TopMenuBar: React.FC<TopMenuBarProps> = ({
     Help: [
       { label: 'Replay Spotlight Tour', action: startTour },
       { label: 'Keyboard Shortcuts & Syntax', action: () => setHelpOpen(true) },
+      { label: 'Check for Updates…', action: () => void checkForUpdates(false) },
     ],
   }
 

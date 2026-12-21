@@ -21,4 +21,4 @@ export interface TourStep {
 }
 
 export const ONBOARDING_STORAGE_KEY = 'cinnabar:onboarding:v1'
-export const APP_VERSION = '3.2.1'
+export const APP_VERSION = '3.2.2'

@@ -7,10 +7,30 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies & Build outputs
 node_modules
 dist
 dist-ssr
+build
+release
+src-tauri/target/
 *.local
+
+# Binaries, Installers & Signatures
+*.exe
+*.msi
+*.dmg
+*.AppImage
+*.deb
+*.rpm
+*.apk
+*.sig
+
+# Signing Keys & Secrets (NEVER commit)
+*.key
+*.key.pub
+.env
+.env.*
 
 # Editor directories and files
 .vscode/*

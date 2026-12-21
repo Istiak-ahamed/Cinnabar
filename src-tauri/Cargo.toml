@@ -1,6 +1,6 @@
 [package]
 name = "cinnabar"
-version = "3.2.1"
+version = "3.2.2"
 description = "Cinnabar Studio — Local-first, offline-first novel writing desktop app"
 authors = ["Cinnabar Studio"]
 license = "MIT"
@@ -22,5 +22,7 @@ log = "0.4"
 tauri = { version = "2.13.1", features = [] }
 tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 walkdir = "2"
 notify = "6"

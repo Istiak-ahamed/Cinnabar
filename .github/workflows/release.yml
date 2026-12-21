@@ -1,25 +1,33 @@
-name: Release
+name: Release Cinnabar
 
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.0)"
-        required: true
+        description: "Release tag (e.g. v3.2.2)"
+        required: false
         type: string
 
+permissions:
+  contents: write
+
 jobs:
-  release:
+  publish-tauri:
     strategy:
       fail-fast: false
       matrix:
         include:
+          - platform: macos-latest
+            args: --target aarch64-apple-darwin
+          - platform: macos-latest
+            args: --target x86_64-apple-darwin
+          - platform: ubuntu-22.04
+            args: ""
           - platform: windows-latest
-            key: windows
-            artifact_name: cinnabar-windows
-          - platform: ubuntu-latest
-            key: linux
-            artifact_name: cinnabar-linux
+            args: ""
 
     runs-on: ${{ matrix.platform }}
 
@@ -27,38 +35,61 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
+          cache: npm
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install Linux system dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Install Linux dependencies (linux only)
-        if: matrix.key == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.0-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
-
-      - name: Release with Tauri
-        uses: tauri-apps/tauri-action@v0
+      - name: Build and release with Tauri
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Cinnabar ${{ github.ref_name }}"
-          releaseBody: "See the assets below to install."
+          tagName: ${{ inputs.tag || github.ref_name }}
+          releaseName: "Cinnabar ${{ inputs.tag || github.ref_name }} — Bug Fixes & New Features"
+          releaseBody: |
+            See the assets below to install **Cinnabar Studio** for your platform.
+
+            ### First-Launch Security Warning? How to Open
+            Cinnabar is free, open-source, and currently **unsigned** while keeping releases free for writers.
+
+            - **Windows (SmartScreen):** Click **More info** → **Run anyway**.
+            - **macOS (Gatekeeper / unidentified developer):** Run:
+              ```bash
+              xattr -cr /Applications/Cinnabar.app
+              ```
+            - **Linux (`.AppImage`):** Run:
+              ```bash
+              chmod +x Cinnabar_*.AppImage && ./Cinnabar_*.AppImage
+              ```
+
+            ### Uninstalling
+            Your writing vaults (plain Markdown + YAML frontmatter) are **never** stored inside the install folder, so updating or uninstalling never deletes your novels.
+
+            Created by **Istiak Ahamed** — https://istiakahamed.com
           releaseDraft: true
           prerelease: false
-
-      # NOTE: Android build steps to be added here once the Windows MVP is complete.
-      # Example:
-      # - name: Build Android APK
-      #   if: matrix.key == 'windows'
-      #   run: |
-      #     npx tauri android init
-      #     npx tauri android build
+          includeUpdaterJson: true
+          args: ${{ matrix.args }}

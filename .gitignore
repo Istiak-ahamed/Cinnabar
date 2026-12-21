@@ -14,6 +14,7 @@ dist-ssr
 build
 release
 src-tauri/target/
+Frontend/
 *.local
 
 # Binaries, Installers & Signatures

@@ -91,5 +91,25 @@ jobs:
             Created by **Istiak Ahamed** — https://istiakahamed.com
           releaseDraft: true
           prerelease: false
-          includeUpdaterJson: true
+          uploadUpdaterJson: true
           args: ${{ matrix.args }}
+
+      - name: Package & upload Windows Portable ZIP
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ inputs.tag || github.ref_name }}"
+          $ver = $tag.TrimStart("v")
+          $stage = Join-Path $env:RUNNER_TEMP "cinnabar-portable"
+          New-Item -ItemType Directory -Path "$stage\redist" -Force | Out-Null
+          Copy-Item "src-tauri\target\release\cinnabar.exe" "$stage\cinnabar.exe"
+          Copy-Item "examples\sunken-ink-starter" "$stage\sunken-ink-starter" -Recurse
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile "$stage\redist\MicrosoftEdgeWebview2Setup.exe" -UseBasicParsing
+          Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x64.exe" -OutFile "$stage\redist\vc_redist.x64.exe" -UseBasicParsing
+          Set-Content -Path "$stage\INSTALL_DEPENDENCIES.bat" -Value "@echo off`r`n`"%~dp0redist\vc_redist.x64.exe`" /install /passive /norestart`r`n`"%~dp0redist\MicrosoftEdgeWebview2Setup.exe`" /silent /install`r`necho Done! Launch cinnabar.exe.`r`npause`r`n"
+          Set-Content -Path "$stage\README.txt" -Value "Cinnabar Studio $tag Portable (Windows x64)`r`nCreated by Istiak Ahamed - https://istiakahamed.com`r`nLaunch cinnabar.exe directly. Run INSTALL_DEPENDENCIES.bat if WebView2 or VC++ x64 is missing.`r`n"
+          $zip = "Cinnabar-Studio-$ver-portable-win-x64.zip"
+          Compress-Archive -Path "$stage\*" -DestinationPath $zip -Force
+          gh release upload $tag $zip --clobber

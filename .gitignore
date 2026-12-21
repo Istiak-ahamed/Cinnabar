@@ -39,8 +39,9 @@ Frontend/
 .cursor/
 AGENTS.md
 CLAUDE.md
+docs/old/
 docs/Prompts/
-docs/CINNABAR_*REPORT.md
+docs/CINNABAR_*
 docs/cinnabar_studio_*
 
 # Editor directories and files
